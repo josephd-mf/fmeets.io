@@ -37,7 +37,7 @@ class EventService
      */
     public function show(int $id): Event
     {
-        return Event::findById($id);
+        return Event::findOrFail($id);
     }
 
     /**
@@ -51,7 +51,7 @@ class EventService
      */
     public function update(int $id, array $data): Event
     {
-        $event = Event::findById($id);
+        $event = Event::findOrFail($id);
         $event->update($data);
 
         return $event;
@@ -66,7 +66,7 @@ class EventService
      */
     public function delete(int $id): void
     {
-        $event = Event::findById($id);
+        $event = Event::findOrFail($id);
         $event->delete();
     }
 
