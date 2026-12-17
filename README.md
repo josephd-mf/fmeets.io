@@ -19,6 +19,10 @@ each user's current role to their memberships; it cannot recover the old values.
 The users API includes `role` directly on each user and supports filtering with
 `role=Admin` and sorting with `sort_by=role`.
 
+The user and organisation APIs support creation, updates, and deletion. These
+write endpoints currently have no authentication, authorization, or request
+validation; do not expose them to untrusted clients until those are added.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

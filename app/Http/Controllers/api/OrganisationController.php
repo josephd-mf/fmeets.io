@@ -36,4 +36,21 @@ class OrganisationController extends Controller
     {
         return response()->json($this->organisationService->show($id));
     }
+
+    public function store(Request $request)
+    {
+        return response()->json($this->organisationService->create($request->all()));
+    }
+
+    public function update(Request $request, int $id)
+    {
+        return response()->json($this->organisationService->update($id, $request->all()));
+    }
+
+    public function destroy(int $id)
+    {
+        $this->organisationService->delete($id);
+
+        return response()->json(null, 204);
+    }
 }

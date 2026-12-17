@@ -36,4 +36,21 @@ class UserController extends Controller
     {
         return response()->json($this->userService->show($id));
     }
+
+    public function store(Request $request)
+    {
+        return response()->json($this->userService->create($request->all()));
+    }
+
+    public function update(Request $request, int $id)
+    {
+        return response()->json($this->userService->update($id, $request->all()));
+    }
+
+    public function destroy(int $id)
+    {
+        $this->userService->delete($id);
+
+        return response()->json(null, 204);
+    }
 }
