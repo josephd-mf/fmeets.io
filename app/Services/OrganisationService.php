@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Organisation;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 
 class OrganisationService
@@ -39,7 +38,7 @@ class OrganisationService
     * @throws \Throwable
     */
    public function show(int $id): Organisation {
-       return Organisation::findById($id);
+       return Organisation::findOrFail($id);
    }
 
    /**
@@ -52,7 +51,7 @@ class OrganisationService
     * @throws \Throwable
     */
    public function update(int $id, array $data): Organisation {
-       $organisation = Organisation::findById($id);
+       $organisation = Organisation::findOrFail($id);
        $organisation->update($data);
        return $organisation;
    }
@@ -65,7 +64,7 @@ class OrganisationService
     * @throws \Throwable
     */
    public function delete(int $id): void {
-       $organisation = Organisation::findById($id);
+       $organisation = Organisation::findOrFail($id);
        $organisation->delete();
    }
    
@@ -78,7 +77,7 @@ class OrganisationService
      * @param string $sortDirection Sort direction ('asc' or 'desc').
      * @param int $perPage Number of organisations per page.
      * @param int $page Page of results to return.
-     * @return LengthAwarePaginator Paginated organisation results.
+     * @return array<string, mixed> Paginated organisation results without links.
      *
      * @throws \Throwable
      */
@@ -88,7 +87,7 @@ class OrganisationService
         string $sortDirection = 'asc',
         int $perPage = 15,
         int $page = 1
-    ): LengthAwarePaginator {
+    ): array {
 
         $allowedFields = self::QUERYABLE_FIELDS;
 
@@ -125,7 +124,18 @@ class OrganisationService
             $query->orderBy('id');
         }
 
-        return $query->paginate($perPage, ['*'], 'page', $page);
+        $results = $query->paginate($perPage, ['*'], 'page', $page)->toArray();
+
+        unset(
+            $results['first_page_url'],
+            $results['last_page_url'],
+            $results['links'],
+            $results['next_page_url'],
+            $results['path'],
+            $results['prev_page_url']
+        );
+
+        return $results;
     }
 
 }

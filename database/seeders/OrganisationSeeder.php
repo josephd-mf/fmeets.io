@@ -15,22 +15,16 @@ class OrganisationSeeder extends Seeder
         $organisations = Organisation::factory()->count(10)->create();
 
         foreach ($organisations as $organisation) {
-            // Assign a random user as the owner.
-            $owner = $users->random();
-
-            $organisation->users()->attach($owner->id, [
-                'role' => 'owner'
-            ]);
+            $user = $users->random();
+            $organisation->users()->attach($user->id);
 
             // Assign up to three additional members.
             $members = $users
-                ->where('id', '!=', $owner->id)
+                ->where('id', '!=', $user->id)
                 ->random(rand(1, 3));
 
             foreach ($members as $member) {
-                $organisation->users()->attach($member->id, [
-                    'role' => 'member'
-                ]);
+                $organisation->users()->attach($member->id);
             }
         }
     }

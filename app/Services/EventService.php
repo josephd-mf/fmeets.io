@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Event;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class EventService
 {
@@ -79,7 +78,7 @@ class EventService
      * @param string $sortDirection Sort direction ('asc' or 'desc').
      * @param int $perPage Number of events per page, from 1 to 100.
      * @param int $page Page of results to return.
-     * @return LengthAwarePaginator Paginated event results.
+     * @return array<string, mixed> Paginated event results without links.
      */
     public function query(
         array $filters = [],
@@ -87,7 +86,7 @@ class EventService
         string $sortDirection = 'asc',
         int $perPage = 15,
         int $page = 1
-    ): LengthAwarePaginator {
+    ): array {
         $allowedFields = self::QUERYABLE_FIELDS;
         $query = Event::query();
 
@@ -121,6 +120,17 @@ class EventService
             $query->orderBy('id');
         }
 
-        return $query->paginate($perPage, ['*'], 'page', $page);
+        $results = $query->paginate($perPage, ['*'], 'page', $page)->toArray();
+
+        unset(
+            $results['first_page_url'],
+            $results['last_page_url'],
+            $results['links'],
+            $results['next_page_url'],
+            $results['path'],
+            $results['prev_page_url']
+        );
+
+        return $results;
     }
 }

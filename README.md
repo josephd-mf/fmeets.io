@@ -7,6 +7,18 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## User roles
+
+Roles are stored on `users.role`, defaulting to `User`. Assign `Admin` manually
+when required. Organisation memberships no longer have a role.
+
+Run `php artisan migrate` to apply the change. The role migration resets all
+existing users to `User` and discards the old pivot roles. Rolling it back copies
+each user's current role to their memberships; it cannot recover the old values.
+
+The users API includes `role` directly on each user and supports filtering with
+`role=Admin` and sorting with `sort_by=role`.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

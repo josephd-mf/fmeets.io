@@ -10,6 +10,7 @@ class UserService
         'id',
         'name',
         'email',
+        'role',
         'email_verified_at',
         'created_at',
     ];
@@ -76,7 +77,7 @@ class UserService
      * @param string $sortDirection Sort direction ('asc' or 'desc').
      * @param int $perPage Number of users per page, from 1 to 100.
      * @param int $page Page of results to return.
-     * @return array<string, mixed> Paginated user results without links.
+     * @return array<string, mixed> Paginated user results including each user's role, without links.
      */
     public function query(
         array $filters = [],
