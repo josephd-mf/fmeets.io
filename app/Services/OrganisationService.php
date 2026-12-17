@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Organisation;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+
+class OrganisationService
+{
+
+    public const QUERYABLE_FIELDS = [
+        'id',
+        'name',
+        'town_city',
+        'post_code',
+        'created_at',
+    ];
+
+/**
+ * Create a new organisation using the supplied attributes.
+ *
+ * @param array<string, mixed> $data Organisation attributes to be stored.
+ * @return Organisation The newly created organisation model.
+ *
+ * @throws \Throwable
+ */
+    
+   public function create(array $data):Organisation { 
+        return Organisation::create($data);
+   }
+
+   /**
+    * Get an organisation by its ID.
+    *
+    * @param int $id Organisation ID.
+    * @return Organisation The organisation model.
+    *
+    * @throws \Throwable
+    */
+   public function show(int $id): Organisation {
+       return Organisation::findById($id);
+   }
+
+   /**
+    * Update an organisation using the supplied attributes.
+    *
+    * @param int $id Organisation ID.
+    * @param array<string, mixed> $data Organisation attributes to update.
+    * @return Organisation The updated organisation model.
+    *
+    * @throws \Throwable
+    */
+   public function update(int $id, array $data): Organisation {
+       $organisation = Organisation::findById($id);
+       $organisation->update($data);
+       return $organisation;
+   }
+
+   /**
+    * Delete an organisation by its ID.
+    *
+    * @param int $id Organisation ID.
+    *
+    * @throws \Throwable
+    */
+   public function delete(int $id): void {
+       $organisation = Organisation::findById($id);
+       $organisation->delete();
+   }
+   
+    
+    /**
+     * Query organisations with optional filters, sorting, and pagination.
+     *
+     * @param array<string, mixed> $filters Field/value pairs used to filter organisations.
+     * @param string|null $sortBy Field by which to sort organisations.
+     * @param string $sortDirection Sort direction ('asc' or 'desc').
+     * @param int $perPage Number of organisations per page.
+     * @param int $page Page of results to return.
+     * @return LengthAwarePaginator Paginated organisation results.
+     *
+     * @throws \Throwable
+     */
+    public function query(
+        array $filters = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'asc',
+        int $perPage = 15,
+        int $page = 1
+    ): LengthAwarePaginator {
+
+        $allowedFields = self::QUERYABLE_FIELDS;
+
+        $query = Organisation::query();
+
+        foreach ($filters as $field => $value) {
+
+            if (
+                !in_array($field, $allowedFields, true) ||
+                $value === null ||
+                $value === ''
+            ) {
+                continue;
+            }
+
+            $query->where($field, $value);
+        }
+
+        $sortDirection = strtolower($sortDirection) === 'desc'
+            ? 'desc'
+            : 'asc';
+
+        $sortBy = $sortBy !== null &&
+            in_array($sortBy, $allowedFields, true)
+                ? $sortBy
+                : 'id';
+
+        $perPage = max(1, min($perPage, 100));
+        $page = max(1, $page);
+
+        $query->orderBy($sortBy, $sortDirection);
+
+        if ($sortBy !== 'id') {
+            $query->orderBy('id');
+        }
+
+        return $query->paginate($perPage, ['*'], 'page', $page);
+    }
+
+}
+
+
