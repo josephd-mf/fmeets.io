@@ -23,4 +23,15 @@ class Organisation extends Model
     public function users() {
         return $this->belongsToMany(User::class);
     }
+
+    public function channels()
+    {
+        return $this->hasMany(OrganisationChannel::class);
+    }
+
+    public function associationCodes()
+    {
+        return $this->hasMany(
+            Association::class);
+    }
 }

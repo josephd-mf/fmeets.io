@@ -1,0 +1,27 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Association extends Model
+{
+    protected $fillable = [
+        'organisation_id',
+        'code_hash',
+        'expires_at',
+        'used_at',
+        'created_by',
+        'created_at',        
+    ];
+
+    public function organisation()
+    {
+        return $this->belongsTo(Organisation::class);
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+}

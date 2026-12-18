@@ -61,4 +61,12 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(Organisation::class);
     }
+
+    public function generatedAssociationCodes()
+{
+    return $this->hasMany(
+        Association::class,
+        'created_by'
+    );
+}
 }
