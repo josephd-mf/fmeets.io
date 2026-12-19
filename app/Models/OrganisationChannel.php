@@ -19,7 +19,7 @@ class OrganisationChannel extends Model
         'is_active',
     ];
 
-      protected function casts(): array
+    protected function casts(): array
     {
         return [
             'verified_at' => 'datetime',

@@ -13,6 +13,20 @@ return new class extends Migration
     {
         Schema::create('association_codes', function (Blueprint $table) {
             $table->id();
+
+            $table->foreignId('organisation_id')
+                ->constrained()
+                ->cascadeOnDelete();
+
+            $table->foreignId('created_by')
+                ->constrained('users')
+                ->cascadeOnDelete();
+
+            $table->string('code_hash')->unique();
+
+            $table->timestamp('expires_at');
+            $table->timestamp('used_at')->nullable();
+
             $table->timestamps();
         });
     }
