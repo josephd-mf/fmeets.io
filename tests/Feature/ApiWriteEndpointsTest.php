@@ -2,8 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\Organisation;
 use App\Models\User;
+use App\Services\AssociationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -61,5 +64,60 @@ class ApiWriteEndpointsTest extends TestCase
             $this->patchJson("/api/v1/{$resource}/999", ['name' => 'Updated'])->assertNotFound();
             $this->deleteJson("/api/v1/{$resource}/999")->assertNotFound();
         }
+    }
+
+    public function test_association_can_be_redeemed_through_the_api_only_once(): void
+    {
+        $organisation = Organisation::factory()->create();
+        $user = User::factory()->create();
+        $association = app(AssociationService::class)->createAssociation([], $organisation, $user);
+        $otherAssociation = app(AssociationService::class)->createAssociation(
+            [],
+            Organisation::factory()->create(),
+            User::factory()->create()
+        );
+        $payload = [
+            'code' => $association['code'],
+            'platform' => 'discord',
+            'external_id' => 'channel-123',
+        ];
+
+        $this->postJson('/api/v1/organisation-channels/redeem', $payload)
+            ->assertOk()
+            ->assertJsonPath('organisation_id', $organisation->id)
+            ->assertJsonPath('platform', 'discord')
+            ->assertJsonPath('external_id', 'channel-123');
+
+        $this->assertDatabaseHas('organisation_channels', [
+            'organisation_id' => $organisation->id,
+            'external_id' => 'channel-123',
+            'linked_by_external_user_id' => $user->id,
+        ]);
+        $this->assertNotNull(DB::table('association_codes')->where('id', $association['association_id'])->value('used_at'));
+        $this->assertNull(DB::table('association_codes')->where('id', $otherAssociation['association_id'])->value('used_at'));
+        $this->postJson('/api/v1/organisation-channels/redeem', $payload)->assertOk()->assertContent('false');
+    }
+
+    public function test_redeem_rejects_expired_codes_and_invalid_requests(): void
+    {
+        $association = app(AssociationService::class)->createAssociation(
+            [],
+            Organisation::factory()->create(),
+            User::factory()->create()
+        );
+        DB::table('association_codes')->where('id', $association['association_id'])
+            ->update(['expires_at' => now()->subMinute()]);
+
+        $payload = [
+            'code' => $association['code'],
+            'platform' => 'telegram',
+            'external_id' => 'channel-123',
+        ];
+        $this->postJson('/api/v1/organisation-channels/redeem', $payload)->assertOk()->assertContent('false');
+        $this->assertDatabaseMissing('organisation_channels', ['external_id' => 'channel-123']);
+        $this->postJson('/api/v1/organisation-channels/redeem', [])->assertUnprocessable()
+            ->assertJsonValidationErrors(['code', 'platform', 'external_id']);
+        $this->postJson('/api/v1/organisation-channels/redeem', array_merge($payload, ['code' => 'UNKNOWN']))
+            ->assertOk()->assertContent('false');
     }
 }

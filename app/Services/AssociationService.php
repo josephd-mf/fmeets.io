@@ -19,7 +19,7 @@ class AssociationService
      * @param array<string, mixed> $data Additional association attributes.
      * @param Organisation $organisation Organisation receiving the association.
      * @param User $user User who created the association.
-     * @return array{code: string, expires_at: \Illuminate\Support\Carbon} The plain-text code and its expiry time.
+     * @return array{association_id: int, code: string, expires_at: \Illuminate\Support\Carbon} The association ID, plain-text code, and expiry time.
      *
      * @throws \Throwable
      */
@@ -39,6 +39,7 @@ class AssociationService
         $association = Association::create($data);
 
         return [
+            'association_id' => $association->id,
             'code' => $code,
             'expires_at' => $association->expires_at,
         ];
@@ -47,42 +48,39 @@ class AssociationService
     /**
      * Redeem an association code and link an external channel.
      *
-     * The association is loaded with a row lock to prevent concurrent
-     * redemptions. The code must match, must not have been used, and must
-     * not be expired. A successful redemption records the channel, its
-     * verification time, and the association creator's ID.
+     * The association is looked up by the code's hash and loaded with a
+     * row lock to prevent concurrent redemptions. The code must not have
+     * been used or expired. A successful redemption records the channel,
+     * its verification time, and the association creator's ID.
      *
      * @param string $code Plain-text association code to validate.
      * @param string $platform External platform name.
      * @param string $external_id External identifier for the channel.
-     * @param int $associationId ID of the association to redeem.
-     * @return bool True when the channel was linked successfully, or false for
-     *              an invalid, used, or expired code.
+     * @return OrganisationChannel|false The linked channel, or false for an
+     *                                   invalid, used, or expired code.
      *
-     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException
      * @throws \Throwable
      */
     public function redeemAssociation(
         string $code,
         string $platform,
-        string $external_id,
-        int $associationId
-    ): bool {
+        string $external_id
+    ): OrganisationChannel|false {
 
         return DB::transaction(function () use (
             $code,
             $platform,
-            $external_id,
-            $associationId
+            $external_id
         ) {
-
-            $association = Association::where('id', $associationId)
-                ->lockForUpdate()
-                ->firstOrFail();
 
             $codeHash = hash('sha256', $code);
 
+            $association = Association::where('code_hash', $codeHash)
+                ->lockForUpdate()
+                ->first();
+
             if (
+                $association === null ||
                 !hash_equals($association->code_hash, $codeHash) ||
                 $association->used_at !== null ||
                 $association->expires_at->isPast()
@@ -103,7 +101,7 @@ class AssociationService
 
             $associationChannel->save();
 
-            return true;
+            return $associationChannel;
         });
     }
 }

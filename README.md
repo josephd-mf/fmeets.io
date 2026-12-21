@@ -23,6 +23,12 @@ The user and organisation APIs support creation, updates, and deletion. These
 write endpoints currently have no authentication, authorization, or request
 validation; do not expose them to untrusted clients until those are added.
 
+`POST /api/v1/organisation-channels/redeem` accepts `code`, `platform`, and
+`external_id`; the association ID is not needed. It returns the linked channel on success or
+`false` for an invalid, used, or expired code. Association creation returns
+the ID alongside the code. This endpoint currently has no authentication or
+platform identity verification; do not expose it to untrusted clients.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:

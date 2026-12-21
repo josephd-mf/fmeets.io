@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Services\AssociationService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -23,23 +22,21 @@ class AssociationServiceTest extends TestCase
         });
     }
 
-    public function test_redeem_loads_the_requested_association_by_id(): void
+    public function test_redeem_rejects_an_already_used_code(): void
     {
         DB::table('association_codes')->insert([
-            ['id' => 1, 'code_hash' => hash('sha256', 'FIRST'), 'expires_at' => now()->addHour()],
-            ['id' => 2, 'code_hash' => hash('sha256', 'SECOND'), 'expires_at' => now()->addHour()],
+            ['id' => 1, 'code_hash' => hash('sha256', 'FIRST'), 'expires_at' => now()->addHour(), 'used_at' => now()],
+            ['id' => 2, 'code_hash' => hash('sha256', 'SECOND'), 'expires_at' => now()->addHour(), 'used_at' => null],
         ]);
 
-        $result = app(AssociationService::class)->redeemAssociation('FIRST', 'discord', 'channel', 2);
+        $result = app(AssociationService::class)->redeemAssociation('FIRST', 'discord', 'channel');
 
         $this->assertFalse($result);
         $this->assertNull(DB::table('association_codes')->where('id', 2)->value('used_at'));
     }
 
-    public function test_redeem_throws_when_the_association_id_does_not_exist(): void
+    public function test_redeem_rejects_an_unknown_code(): void
     {
-        $this->expectException(ModelNotFoundException::class);
-
-        app(AssociationService::class)->redeemAssociation('CODE', 'discord', 'channel', 123);
+        $this->assertFalse(app(AssociationService::class)->redeemAssociation('UNKNOWN', 'discord', 'channel'));
     }
 }

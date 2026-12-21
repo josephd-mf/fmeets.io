@@ -16,8 +16,17 @@ class OrganisationChannelController extends Controller
 
     public function redeemAssociation(Request $request)
     {
-        // Implementation for redeeming an association
-        $association = $this->associationService->redeemAssociation($request->all());
+        $data = $request->validate([
+            'code' => ['required', 'string'],
+            'platform' => ['required', 'string', 'max:30'],
+            'external_id' => ['required', 'string', 'max:100'],
+        ]);
+
+        $association = $this->associationService->redeemAssociation(
+            $data['code'],
+            $data['platform'],
+            $data['external_id']
+        );
         return response()->json($association);
     }
 

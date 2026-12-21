@@ -16,6 +16,13 @@ class Association extends Model
         'created_at',        
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'expires_at' => 'datetime',
+        ];
+    }
+
     public function organisation()
     {
         return $this->belongsTo(Organisation::class);
