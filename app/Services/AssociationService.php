@@ -47,16 +47,15 @@ class AssociationService
     /**
      * Redeem an association code and link an external channel.
      *
-     * The association is reloaded with a row lock to prevent concurrent
+     * The association is loaded with a row lock to prevent concurrent
      * redemptions. The code must match, must not have been used, and must
      * not be expired. A successful redemption records the channel, its
-     * verification time, and the external user who linked it.
+     * verification time, and the association creator's ID.
      *
      * @param string $code Plain-text association code to validate.
      * @param string $platform External platform name.
      * @param string $external_id External identifier for the channel.
-     * @param User $user User redeeming the association.
-     * @param Association $association Association record to redeem.
+     * @param int $associationId ID of the association to redeem.
      * @return bool True when the channel was linked successfully, or false for
      *              an invalid, used, or expired code.
      *
@@ -67,19 +66,17 @@ class AssociationService
         string $code,
         string $platform,
         string $external_id,
-        User $user,
-        Association $association
+        int $associationId
     ): bool {
 
         return DB::transaction(function () use (
             $code,
             $platform,
             $external_id,
-            $user,
-            $association
+            $associationId
         ) {
 
-            $association = Association::where('id', $association->id)
+            $association = Association::where('id', $associationId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -101,7 +98,7 @@ class AssociationService
             $associationChannel->organisation_id = $association->organisation_id;
             $associationChannel->platform = $platform;
             $associationChannel->external_id = $external_id;
-            $associationChannel->linked_by_external_user_id = $user->id;
+            $associationChannel->linked_by_external_user_id = $association->created_by;
             $associationChannel->verified_at = now();
 
             $associationChannel->save();

@@ -19,45 +19,51 @@ return new class extends Migration
                 'organisation_channel',
                 'organisation_channels'
             );
+        } elseif (!Schema::hasTable('organisation_channels')) {
+            throw new \RuntimeException('Organisation channel table does not exist.');
         }
 
-        // Add missing columns
-        Schema::table('organisation_channels', function (Blueprint $table) {
-            $table->foreignId('organisation_id')
-                ->constrained()
-                ->cascadeOnDelete();
+        $missingColumns = array_diff([
+            'organisation_id', 'platform', 'external_id', 'name',
+            'linked_by_external_user_id', 'verified_at', 'is_active',
+        ], Schema::getColumnListing('organisation_channels'));
+        $missingUnique = !Schema::hasIndex('organisation_channels', ['platform', 'external_id'], 'unique');
 
-            $table->string('platform', 30);
-            $table->string('external_id', 100);
-            $table->string('name')->nullable();
-            $table->string('linked_by_external_user_id', 100)->nullable();
-            $table->timestamp('verified_at')->nullable();
-            $table->boolean('is_active')->default(true);
-
-            $table->unique(['platform', 'external_id']);
-        });
+        if ($missingColumns || $missingUnique) {
+            Schema::table('organisation_channels', function (Blueprint $table) use ($missingColumns, $missingUnique) {
+                if (in_array('organisation_id', $missingColumns, true)) {
+                    $table->foreignId('organisation_id')->constrained()->cascadeOnDelete();
+                }
+                if (in_array('platform', $missingColumns, true)) {
+                    $table->string('platform', 30);
+                }
+                if (in_array('external_id', $missingColumns, true)) {
+                    $table->string('external_id', 100);
+                }
+                if (in_array('name', $missingColumns, true)) {
+                    $table->string('name')->nullable();
+                }
+                if (in_array('linked_by_external_user_id', $missingColumns, true)) {
+                    $table->string('linked_by_external_user_id', 100)->nullable();
+                }
+                if (in_array('verified_at', $missingColumns, true)) {
+                    $table->timestamp('verified_at')->nullable();
+                }
+                if (in_array('is_active', $missingColumns, true)) {
+                    $table->boolean('is_active')->default(true);
+                }
+                if ($missingUnique) {
+                    $table->unique(['platform', 'external_id']);
+                }
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('organisation_channels', function (Blueprint $table) {
-            $table->dropForeign(['organisation_id']);
-            $table->dropUnique(['platform', 'external_id']);
-
-            $table->dropColumn([
-                'organisation_id',
-                'platform',
-                'external_id',
-                'name',
-                'linked_by_external_user_id',
-                'verified_at',
-                'is_active',
-            ]);
-        });
-
         Schema::rename(
             'organisation_channels',
-            '_organisation_channel'
+            'organisation_channel'
         );
     }
 };
