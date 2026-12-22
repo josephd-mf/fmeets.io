@@ -1,0 +1,554 @@
+openapi: 3.1.0
+info:
+  title: FurMeets API
+  version: 1.0.0
+  description: |
+    REST API for organisations, events, users, and organisation channel association redemption.
+
+    The write endpoints and organisation-channel redemption endpoint currently do not
+    require authentication. Do not expose these endpoints to untrusted clients.
+servers:
+  - url: /api/v1
+tags:
+  - name: Organisations
+  - name: Events
+  - name: Users
+  - name: Organisation Channels
+paths:
+  /organisations:
+    get:
+      tags: [Organisations]
+      summary: List organisations
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortDirection'
+        - name: id
+          in: query
+          schema: { type: integer }
+        - name: name
+          in: query
+          schema: { type: string }
+        - name: town_city
+          in: query
+          schema: { type: string }
+        - name: post_code
+          in: query
+          schema: { type: string }
+        - name: created_at
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Paginated organisations
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginationMeta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Organisation'
+    post:
+      tags: [Organisations]
+      summary: Create an organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationInput'
+      responses:
+        '200':
+          description: Organisation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+  /organisations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [Organisations]
+      summary: Get an organisation
+      responses:
+        '200':
+          description: Organisation found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Organisations]
+      summary: Replace or update an organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationInput'
+      responses:
+        '200':
+          description: Organisation updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Organisations]
+      summary: Partially update an organisation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationInput'
+      responses:
+        '200':
+          description: Organisation updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Organisations]
+      summary: Delete an organisation
+      responses:
+        '204':
+          description: Organisation deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /events:
+    get:
+      tags: [Events]
+      summary: List events
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortDirection'
+        - name: id
+          in: query
+          schema: { type: integer }
+        - name: description
+          in: query
+          schema: { type: string }
+        - name: event_start
+          in: query
+          schema: { type: string, format: date-time }
+        - name: event_end
+          in: query
+          schema: { type: string, format: date-time }
+        - name: user_id
+          in: query
+          schema: { type: integer }
+        - name: created_at
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Paginated events
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginationMeta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Event'
+    post:
+      tags: [Events]
+      summary: Create an event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInput'
+      responses:
+        '200':
+          description: Event created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+  /events/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [Events]
+      summary: Get an event
+      responses:
+        '200':
+          description: Event found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Events]
+      summary: Replace or update an event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInput'
+      responses:
+        '200':
+          description: Event updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Events]
+      summary: Partially update an event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventInput'
+      responses:
+        '200':
+          description: Event updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Events]
+      summary: Delete an event
+      responses:
+        '204':
+          description: Event deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /users:
+    get:
+      tags: [Users]
+      summary: List users
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - $ref: '#/components/parameters/SortBy'
+        - $ref: '#/components/parameters/SortDirection'
+        - name: id
+          in: query
+          schema: { type: integer }
+        - name: name
+          in: query
+          schema: { type: string }
+        - name: email
+          in: query
+          schema: { type: string, format: email }
+        - name: role
+          in: query
+          schema: { type: string }
+        - name: email_verified_at
+          in: query
+          schema: { type: string, format: date-time }
+        - name: created_at
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Paginated users
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginationMeta'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/User'
+    post:
+      tags: [Users]
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '200':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+  /users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      tags: [Users]
+      summary: Get a user
+      responses:
+        '200':
+          description: User found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Users]
+      summary: Replace or update a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Users]
+      summary: Partially update a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Users]
+      summary: Delete a user
+      responses:
+        '204':
+          description: User deleted
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /organisation-channels/redeem:
+    post:
+      tags: [Organisation Channels]
+      summary: Redeem an organisation association code
+      description: |
+        Redeems a one-time association code and creates or updates the external
+        organisation channel link. Returns `false` for unknown, used, or expired codes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemOrganisationChannelInput'
+            example:
+              code: ABCD1234
+              platform: discord
+              external_id: channel-123
+      responses:
+        '200':
+          description: Channel linked, or false when the code is not redeemable
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/OrganisationChannel'
+                  - type: boolean
+                    const: false
+        '422':
+          $ref: '#/components/responses/ValidationError'
+components:
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+    Page:
+      name: page
+      in: query
+      description: Page number
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      description: Number of items per page
+      schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+    SortBy:
+      name: sort_by
+      in: query
+      description: Queryable field to sort by
+      schema: { type: string }
+    SortDirection:
+      name: sort_direction
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: asc
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [message, errors]
+            properties:
+              message:
+                type: string
+              errors:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
+  schemas:
+    PaginationMeta:
+      type: object
+      properties:
+        current_page:
+          type: integer
+        from:
+          type: integer
+          nullable: true
+        last_page:
+          type: integer
+        per_page:
+          type: integer
+        to:
+          type: integer
+          nullable: true
+        total:
+          type: integer
+    Organisation:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        address_1: { type: string, nullable: true }
+        address_2: { type: string, nullable: true }
+        town_city: { type: string }
+        post_code: { type: string }
+        admin_email: { type: string, format: email, nullable: true }
+        claimed_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    OrganisationInput:
+      type: object
+      properties:
+        name: { type: string }
+        description: { type: string, nullable: true }
+        address_1: { type: string, nullable: true }
+        address_2: { type: string, nullable: true }
+        town_city: { type: string }
+        post_code: { type: string }
+        admin_email: { type: string, format: email, nullable: true }
+        claimed_at: { type: string, format: date-time, nullable: true }
+    Event:
+      type: object
+      properties:
+        id: { type: integer }
+        description: { type: string }
+        event_start: { type: string, format: date-time }
+        event_end: { type: string, format: date-time }
+        user_id: { type: integer }
+        organisation_id: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    EventInput:
+      type: object
+      required: [description, event_start, event_end, user_id, organisation_id]
+      properties:
+        description: { type: string }
+        event_start: { type: string, format: date-time }
+        event_end: { type: string, format: date-time }
+        user_id: { type: integer }
+        organisation_id: { type: integer }
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        role:
+          type: string
+        email_verified_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    UserInput:
+      type: object
+      properties:
+        name: { type: string }
+        email: { type: string, format: email }
+        password: { type: string, format: password, writeOnly: true }
+        role: { type: string }
+    OrganisationChannel:
+      type: object
+      properties:
+        id: { type: integer }
+        organisation_id: { type: integer }
+        platform: { type: string, maxLength: 30 }
+        external_id: { type: string, maxLength: 100 }
+        name: { type: string, nullable: true }
+        linked_by_external_user_id: { type: string, nullable: true }
+        verified_at: { type: string, format: date-time, nullable: true }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    RedeemOrganisationChannelInput:
+      type: object
+      required: [code, platform, external_id]
+      properties:
+        code:
+          type: string
+          description: Plain-text one-time association code
+        platform:
+          type: string
+          maxLength: 30
+          examples: [discord, telegram]
+        external_id:
+          type: string
+          maxLength: 100

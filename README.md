@@ -29,6 +29,13 @@ validation; do not expose them to untrusted clients until those are added.
 the ID alongside the code. This endpoint currently has no authentication or
 platform identity verification; do not expose it to untrusted clients.
 
+### API documentation
+
+The OpenAPI 3.1 specification is available at [`public/openapi.yaml`](public/openapi.yaml).
+When the Laravel development server is running, Swagger UI is available at
+`http://localhost:8000/swagger-ui.html`. It loads `openapi.yaml` relative to
+the Swagger UI page, so it also works when the application is hosted in a subdirectory.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
