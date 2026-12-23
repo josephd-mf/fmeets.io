@@ -29,6 +29,17 @@ validation; do not expose them to untrusted clients until those are added.
 the ID alongside the code. This endpoint currently has no authentication or
 platform identity verification; do not expose it to untrusted clients.
 
+Event creation requires a `source`. For any source other than `web`, it also
+requires an `external_id` matching a channel registered for that organisation
+and platform. Integration requests are not authenticated, so clients can supply
+another channel's identifiers. Do not expose the endpoint to untrusted clients.
+
+For `source: web`, event creation requires a logged-in Laravel web session and
+sets `user_id` to the authenticated user, regardless of the submitted value.
+The project does not yet provide a login route. Once a login flow is available,
+the frontend must send session cookies and a CSRF token; configure
+`SANCTUM_STATEFUL_DOMAINS` for the frontend's host and port.
+
 ### API documentation
 
 The OpenAPI 3.1 specification is available at [`public/openapi.yaml`](public/openapi.yaml).

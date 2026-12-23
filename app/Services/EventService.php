@@ -3,6 +3,10 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\OrganisationChannel;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class EventService
 {
@@ -16,6 +20,10 @@ class EventService
         'created_at',
     ];
 
+    public function __construct(private OrganisationService $organisationService)
+    {
+    }
+
     /**
      * Create a new event using the supplied attributes.
      *
@@ -24,6 +32,34 @@ class EventService
      */
     public function create(array $data): Event
     {
+        $validated = Validator::make($data, [
+            'source' => ['required', 'string'],
+            'external_id' => ['required_unless:source,web', 'nullable', 'string', 'max:100'],
+            'organisation_id' => ['required_unless:source,web', 'nullable', 'integer', 'min:1'],
+        ])->validate();
+
+        if ($validated['source'] === 'web') {
+            $user = Auth::guard('web')->user();
+            abort_if($user === null, 401, 'Unauthenticated.');
+            $data['user_id'] = $user->getAuthIdentifier();
+        } else {
+            unset($data['user_id']);
+
+            $channels = $this->organisationService->getChannels((int) $validated['organisation_id']);
+            $matched = $channels->contains(
+                fn (OrganisationChannel $channel): bool => $channel->platform === $validated['source']
+                    && $channel->external_id === $validated['external_id']
+            );
+
+            if (! $matched) {
+                throw ValidationException::withMessages([
+                    'external_id' => 'The external ID does not match a channel registered for this organisation and source.',
+                ]);
+            }
+        }
+
+        unset($data['source'], $data['external_id']);
+
         return Event::create($data);
     }
 

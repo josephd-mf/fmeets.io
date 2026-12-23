@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\Organisation;
+use App\Models\OrganisationChannel;
+use Illuminate\Database\Eloquent\Collection;
 
 
 class OrganisationService
@@ -39,6 +41,17 @@ class OrganisationService
     */
    public function show(int $id): Organisation {
        return Organisation::findOrFail($id);
+   }
+
+   /**
+    * Get the channels linked to an organisation.
+    *
+    * @return Collection<int, OrganisationChannel>
+    *
+    * @throws \Illuminate\Database\Eloquent\ModelNotFoundException
+    */
+   public function getChannels(int $id): Collection {
+       return Organisation::findOrFail($id)->channels()->get();
    }
 
    /**

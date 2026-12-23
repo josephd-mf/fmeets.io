@@ -5,8 +5,9 @@ info:
   description: |
     REST API for organisations, events, users, and organisation channel association redemption.
 
-    The write endpoints and organisation-channel redemption endpoint currently do not
-    require authentication. Do not expose these endpoints to untrusted clients.
+    Web event creation requires a logged-in session. Integration event creation,
+    other write endpoints, and organisation-channel redemption are not authenticated.
+    Do not expose unauthenticated endpoints to untrusted clients.
 servers:
   - url: /api/v1
 tags:
@@ -172,12 +173,53 @@ paths:
     post:
       tags: [Events]
       summary: Create an event
+      description: |
+        For `source: web`, a logged-in Laravel web session and CSRF token are
+        required. The server assigns `user_id` from the session; clients do not
+        need to send a user ID. Any submitted `user_id` is ignored. The application
+        does not yet provide a login route. First-party clients must send their
+        session cookie and CSRF token, and their host must be configured in
+        `SANCTUM_STATEFUL_DOMAINS`.
+
+        For a non-web source such as `telegram` or `discord`, `external_id`
+        must match a channel registered to the specified organisation with the
+        same platform as `source`. No user ID is required or associated with
+        integration-created events; any submitted `user_id` is ignored.
+        Channel matching does not authenticate the integration or verify that
+        the initiating user is an admin; those checks are not yet enforced here.
+      parameters:
+        - name: X-CSRF-TOKEN
+          in: header
+          required: false
+          description: |
+            CSRF token for a stateful web request. Alternatively send
+            `X-XSRF-TOKEN` using the URL-decoded `XSRF-TOKEN` cookie.
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/EventInput'
+              $ref: '#/components/schemas/EventCreateInput'
+            examples:
+              web:
+                summary: Event created by a logged-in web user
+                value:
+                  source: web
+                  organisation_id: 1
+                  description: Community meetup
+                  event_start: '2027-01-30 12:00:00'
+                  event_end: '2027-01-30 14:00:00'
+              telegram:
+                summary: Event created from a registered Telegram channel
+                value:
+                  source: telegram
+                  external_id: '-1001234567890'
+                  organisation_id: 1
+                  description: Community meetup
+                  event_start: '2027-01-30 12:00:00'
+                  event_end: '2027-01-30 14:00:00'
       responses:
         '200':
           description: Event created
@@ -185,6 +227,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Event'
+        '401':
+          description: A web request is not authenticated
+        '419':
+          description: CSRF token missing or invalid for a stateful request
+        '404':
+          description: Organisation not found for a non-web source
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /events/{id}:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -494,7 +544,10 @@ components:
         description: { type: string }
         event_start: { type: string, format: date-time }
         event_end: { type: string, format: date-time }
-        user_id: { type: integer }
+        user_id:
+          type: integer
+          nullable: true
+          description: Set from the web session; null for integration-created events.
         organisation_id: { type: integer }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
@@ -507,6 +560,40 @@ components:
         event_end: { type: string, format: date-time }
         user_id: { type: integer }
         organisation_id: { type: integer }
+    EventCreateInput:
+      type: object
+      required: [description, event_start, event_end, organisation_id, source]
+      properties:
+        description: { type: string }
+        event_start:
+          type: string
+          description: Event start in database date-time format, for example 2027-01-30 12:00:00.
+        event_end:
+          type: string
+          description: Event end in database date-time format, for example 2027-01-30 14:00:00.
+        organisation_id: { type: integer }
+        user_id:
+          type: integer
+          description: Optional and ignored; web events use the session user and integrations do not set a user.
+        source:
+          type: string
+          minLength: 1
+          description: Creating app; web requires an authenticated session.
+        external_id:
+          type: [string, 'null']
+          maxLength: 100
+          description: Required for non-web sources.
+      if:
+        properties:
+          source:
+            const: web
+        required: [source]
+      else:
+        required: [external_id]
+        properties:
+          external_id:
+            type: string
+            minLength: 1
     User:
       type: object
       properties:
