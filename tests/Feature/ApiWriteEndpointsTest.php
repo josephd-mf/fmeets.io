@@ -9,10 +9,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
+use Tests\Concerns\ActsAsApiAdmin;
 
 class ApiWriteEndpointsTest extends TestCase
 {
-    use RefreshDatabase;
+    use ActsAsApiAdmin, RefreshDatabase;
 
     public function test_organisation_can_be_created_updated_and_deleted(): void
     {

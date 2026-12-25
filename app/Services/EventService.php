@@ -52,7 +52,7 @@ class EventService
         ])->validate();
 
         if ($validated['source'] === 'web') {
-            $user = Auth::guard('web')->user();
+            $user = Auth::user();
             abort_if($user === null, 401, 'Unauthenticated.');
             $data['user_id'] = $user->getAuthIdentifier();
         } else {

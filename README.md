@@ -19,9 +19,38 @@ each user's current role to their memberships; it cannot recover the old values.
 The users API includes `role` directly on each user and supports filtering with
 `role=Admin` and sorting with `sort_by=role`.
 
-The user and organisation APIs support creation, updates, and deletion. These
-write endpoints currently have no authentication, authorization, or request
-validation; do not expose them to untrusted clients until those are added.
+All `/api/v1` routes require an OAuth access token or API key belonging to an
+`Admin` user. Credentials grant full access across users and organisations;
+there is no per-organisation isolation. The user and organisation write
+endpoints do not yet have request validation.
+
+### OAuth and API keys
+
+Install dependencies with PHP's OpenSSL and sodium extensions enabled, then run
+`php artisan migrate` and `php artisan passport:keys`. Protect the generated
+`storage/oauth-*.key` files and keep them out of source control. Configure
+HTTPS, `APP_DEBUG=false`, secure session cookies (`SESSION_SECURE_COOKIE=true`),
+and trusted proxies as appropriate before deploying. CLI and web PHP must both
+have the required extensions enabled.
+
+Create the initial admin through a trusted server-side process by assigning
+`users.role` to `Admin`; there is no public registration. Admins can sign in
+at `/login` to approve OAuth requests. Register authorization-code clients
+on the server with `php artisan passport:client`; use `--public` for public
+clients, which must use PKCE. Use exact HTTPS redirect URIs, and keep client
+secrets private. OAuth clients should use state and PKCE, and exchange the
+authorization code at `/oauth/token`. Access tokens expire after one hour;
+refresh tokens expire after 30 days. Revoke a compromised client and disable
+its tokens with `php artisan oauth-client:revoke <client-id>`.
+
+For server integrations, first create a personal-access client once with
+`php artisan passport:client --personal --name="API keys" --provider=users`.
+Run `php artisan api-key:create <admin-user-id> <key-name>` to issue a key.
+The key is shown only once and expires after 90 days; store it in a secrets
+manager, not source control, logs, or command-line arguments. Send it as
+`Authorization: Bearer <key>`. Record the displayed token ID and revoke the key
+with `php artisan api-key:revoke <token-id>`. Generate a replacement before
+expiry. Demoting or deleting the owner immediately prevents API access.
 
 `POST /api/v1/organisation-channels/redeem` accepts `code`, `platform`, and
 `external_id`; the association ID is not needed. It returns the linked channel on success or
@@ -29,29 +58,27 @@ validation; do not expose them to untrusted clients until those are added.
 the ID alongside the code. External IDs are globally unique across channels;
 attempting to link an existing ID returns a validation error. Resolve any
 duplicate external IDs before running the uniqueness migration.
-This endpoint currently has no authentication or
-platform identity verification; do not expose it to untrusted clients.
+This endpoint requires an admin credential but does not verify platform identity.
 
 Event creation requires a `source`. For any source other than `web`, it also
 requires an `external_id` matching a channel registered for that platform.
 The organisation ID is inferred from that channel; if supplied,
 it must match. Inactive channels and channels without a valid verification
-timestamp are rejected with HTTP 401. Integration requests are not authenticated,
-so clients can supply another channel's identifiers. Do not expose the endpoint
-to untrusted clients.
+timestamp are rejected with HTTP 401. An admin credential grants access to all
+channels; the channel identifier alone does not establish ownership.
 
 Event updates and deletions require `source` and `external_id` for an active,
 verified channel belonging to the event's organisation. Updates cannot move an
 event to another organisation. These identifiers do not authenticate the
-caller; do not expose these endpoints to untrusted clients.
+caller; these endpoints also require an admin credential.
 
 `GET /api/v1/events/recent?external_id=...` returns up to five events for the
 organisation linked to an active, verified channel, newest created first.
 The external ID is matched across platforms. Each item contains `id`, `description`,
 `event_start`, and `event_end`. Errors are JSON, including when the request
 does not specify an `Accept` header.
-The channel identifier does not authenticate the caller; do not expose this
-endpoint to untrusted clients or rely on it to authorize event modifications.
+The channel identifier does not authenticate the caller; an admin credential
+is also required.
 
 `GET /api/v1/events/clash?date=2027-01-30` returns all events whose
 `event_start` calendar date matches the supplied date, across organisations.
@@ -62,11 +89,9 @@ The response is an array of events ordered by start time and ID. This is an
 advisory check: clients must offer the option to ignore a clash or change the
 date; event creation and updates do not enforce it.
 
-For `source: web`, event creation requires a logged-in Laravel web session and
-sets `user_id` to the authenticated user, regardless of the submitted value.
-The project does not yet provide a login route. Once a login flow is available,
-the frontend must send session cookies and a CSRF token; configure
-`SANCTUM_STATEFUL_DOMAINS` for the frontend's host and port.
+For `source: web`, event creation sets `user_id` to the authenticated API
+user, regardless of the submitted value. Existing clients must send a bearer
+credential; a web session alone no longer authenticates API requests.
 
 ### API documentation
 
@@ -74,6 +99,8 @@ The OpenAPI 3.1 specification is available at [`public/openapi.yaml`](public/ope
 When the Laravel development server is running, Swagger UI is available at
 `http://localhost:8000/swagger-ui.html`. It loads `openapi.yaml` relative to
 the Swagger UI page, so it also works when the application is hosted in a subdirectory.
+Swagger UI loads JavaScript from a third-party CDN; do not enter production
+credentials there unless the assets are hosted and trusted by your deployment.
 
 ## About Laravel
 

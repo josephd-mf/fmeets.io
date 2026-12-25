@@ -6,10 +6,11 @@ use App\Models\User;
 use App\Services\UserService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+use Tests\Concerns\ActsAsApiAdmin;
 
 class UserPaginationTest extends TestCase
 {
-    use RefreshDatabase;
+    use ActsAsApiAdmin, RefreshDatabase;
 
     public function test_users_endpoint_returns_the_requested_page(): void
     {

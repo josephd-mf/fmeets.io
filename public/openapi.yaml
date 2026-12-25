@@ -5,11 +5,13 @@ info:
   description: |
     REST API for organisations, events, users, and organisation channel association redemption.
 
-    Web event creation requires a logged-in session. Integration event creation,
-    other write endpoints, and organisation-channel redemption are not authenticated.
-    Do not expose unauthenticated endpoints to untrusted clients.
+    All API routes require an OAuth access token or API key belonging to an Admin.
+    Credentials grant full access across organisations.
 servers:
   - url: /api/v1
+security:
+  - oauth: []
+  - bearerAuth: []
 tags:
   - name: Organisations
   - name: Events
@@ -174,29 +176,16 @@ paths:
       tags: [Events]
       summary: Create an event
       description: |
-        For `source: web`, a logged-in Laravel web session and CSRF token are
-        required. The server assigns `user_id` from the session; clients do not
-        need to send a user ID. Any submitted `user_id` is ignored. The application
-        does not yet provide a login route. First-party clients must send their
-        session cookie and CSRF token, and their host must be configured in
-        `SANCTUM_STATEFUL_DOMAINS`.
+        For `source: web`, the server assigns `user_id` from the authenticated
+        API user. Any submitted `user_id` is ignored.
 
         For a non-web source such as `telegram` or `discord`, `external_id`
         must match an active, verified channel with the same platform as `source`.
         The organisation ID is inferred from the channel; if supplied, it must
         match. No user ID is required or associated with
         integration-created events; any submitted `user_id` is ignored.
-        Channel matching does not authenticate the integration or verify that
-        the initiating user is an admin; those checks are not yet enforced here.
-      parameters:
-        - name: X-CSRF-TOKEN
-          in: header
-          required: false
-          description: |
-            CSRF token for a stateful web request. Alternatively send
-            `X-XSRF-TOKEN` using the URL-decoded `XSRF-TOKEN` cookie.
-          schema:
-            type: string
+        Channel matching does not authenticate the integration; all API
+        requests also require an admin credential.
       requestBody:
         required: true
         content:
@@ -228,9 +217,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Event'
         '401':
-          description: Web request unauthenticated, or channel inactive or unverified
-        '419':
-          description: CSRF token missing or invalid for a stateful request
+          description: Missing or invalid credential, or channel inactive or unverified
+        '403':
+          description: Credential owner is not an administrator
         '422':
           $ref: '#/components/responses/ValidationError'
   /events/clash:
@@ -273,7 +262,7 @@ paths:
         channel. Ties in creation time are ordered by descending ID.
         External IDs are globally unique and matched across platforms.
         The channel identifier does not authenticate the caller or authorize
-        event modifications. Do not expose this endpoint to untrusted clients.
+        event modifications. An admin credential is also required.
       parameters:
         - name: external_id
           in: query
@@ -541,6 +530,17 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationError'
 components:
+  securitySchemes:
+    oauth:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: /oauth/authorize
+          tokenUrl: /oauth/token
+          scopes: {}
+    bearerAuth:
+      type: http
+      scheme: bearer
   parameters:
     ResourceId:
       name: id
@@ -648,7 +648,7 @@ components:
         user_id:
           type: integer
           nullable: true
-          description: Set from the web session; null for integration-created events.
+          description: Set from the authenticated API user for web events; null for integration-created events.
         organisation_id: { type: integer }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
@@ -690,11 +690,11 @@ components:
           description: Inferred from the channel for non-web sources; if supplied, it must match.
         user_id:
           type: integer
-          description: Optional and ignored; web events use the session user and integrations do not set a user.
+          description: Optional and ignored; web events use the authenticated user and integrations do not set a user.
         source:
           type: string
           minLength: 1
-          description: Creating app; web requires an authenticated session.
+          description: Creating app; all sources require an admin credential.
         external_id:
           type: [string, 'null']
           maxLength: 100

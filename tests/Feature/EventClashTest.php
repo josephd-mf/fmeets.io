@@ -5,10 +5,11 @@ namespace Tests\Feature;
 use App\Models\Event;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+use Tests\Concerns\ActsAsApiAdmin;
 
 class EventClashTest extends TestCase
 {
-    use RefreshDatabase;
+    use ActsAsApiAdmin, RefreshDatabase;
 
     public function test_returns_all_events_starting_on_the_requested_date(): void
     {

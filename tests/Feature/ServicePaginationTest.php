@@ -8,10 +8,11 @@ use App\Services\EventService;
 use App\Services\OrganisationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
+use Tests\Concerns\ActsAsApiAdmin;
 
 class ServicePaginationTest extends TestCase
 {
-    use RefreshDatabase;
+    use ActsAsApiAdmin, RefreshDatabase;
 
     public function test_event_query_returns_the_requested_page(): void
     {

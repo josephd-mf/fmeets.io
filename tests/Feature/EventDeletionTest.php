@@ -9,10 +9,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
+use Tests\Concerns\ActsAsApiAdmin;
 
 class EventDeletionTest extends TestCase
 {
-    use RefreshDatabase;
+    use ActsAsApiAdmin, RefreshDatabase;
 
     public function test_matching_channel_can_delete_its_organisations_event(): void
     {

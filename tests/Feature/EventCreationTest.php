@@ -6,15 +6,15 @@ use App\Models\Organisation;
 use App\Models\User;
 use App\Services\EventService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Laravel\Passport\Passport;
+use Tests\Concerns\ActsAsApiAdmin;
 use Tests\TestCase;
 
 class EventCreationTest extends TestCase
 {
-    use RefreshDatabase;
+    use ActsAsApiAdmin, RefreshDatabase;
 
     public function test_matching_integrations_can_create_events(): void
     {
@@ -47,41 +47,13 @@ class EventCreationTest extends TestCase
         $this->assertDatabaseHas('events', ['user_id' => null]);
     }
 
-    public function test_web_event_requires_an_authenticated_session_not_a_submitted_user(): void
+    public function test_web_event_uses_authenticated_api_user_not_submitted_user(): void
     {
-        $payload = $this->eventPayload(Organisation::factory()->create());
-        $submittedUser = User::factory()->create();
-
-        $this->postJson('/api/v1/events', $payload + [
-            'source' => 'web',
-            'user_id' => $submittedUser->id,
-        ])->assertUnauthorized();
-        $this->assertDatabaseCount('events', 0);
-    }
-
-    public function test_web_event_uses_session_user_and_requires_csrf_token(): void
-    {
-        config(['sanctum.middleware.validate_csrf_token' => StrictCsrfToken::class]);
-        $user = User::factory()->create();
+        $user = User::factory()->create(['role' => 'Admin']);
+        Passport::actingAs($user);
         $payload = $this->eventPayload(Organisation::factory()->create()) + ['source' => 'web'];
 
-        $this->withSession([Auth::guard('web')->getName() => $user->id]);
-        $session = $this->app['session']->driver();
-        $sessionId = $session->getId();
-        $token = $session->token();
-        $session->save();
-        Auth::forgetGuards();
-
-        $this->withHeader('Origin', 'http://localhost')
-            ->withCookie(config('session.cookie'), $sessionId)
-            ->withCredentials()
-            ->postJson('/api/v1/events', $payload)
-            ->assertStatus(419);
-        $this->assertDatabaseCount('events', 0);
-
-        Auth::forgetGuards();
-        $this->withHeader('X-CSRF-TOKEN', $token)
-            ->postJson('/api/v1/events', $payload)
+        $this->postJson('/api/v1/events', $payload)
             ->assertOk()->assertJsonPath('user_id', $user->id)
             ->assertJsonMissingPath('source')->assertJsonMissingPath('external_id');
         $this->assertDatabaseHas('events', [
@@ -90,7 +62,6 @@ class EventCreationTest extends TestCase
         ]);
 
         $payload['user_id'] = User::factory()->create()->id;
-        Auth::forgetGuards();
         $this->postJson('/api/v1/events', $payload)
             ->assertOk()->assertJsonPath('user_id', $user->id);
         $this->assertDatabaseCount('events', 2);
@@ -199,13 +170,5 @@ class EventCreationTest extends TestCase
             'event_end' => '2026-12-22 14:00:00',
             'organisation_id' => $organisation->id,
         ];
-    }
-}
-
-class StrictCsrfToken extends ValidateCsrfToken
-{
-    protected function runningUnitTests()
-    {
-        return false;
     }
 }

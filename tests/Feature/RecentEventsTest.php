@@ -7,10 +7,11 @@ use App\Models\Organisation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
+use Tests\Concerns\ActsAsApiAdmin;
 
 class RecentEventsTest extends TestCase
 {
-    use RefreshDatabase;
+    use ActsAsApiAdmin, RefreshDatabase;
 
     public function test_returns_only_the_five_most_recent_events_for_the_channel_organisation(): void
     {
