@@ -26,13 +26,41 @@ validation; do not expose them to untrusted clients until those are added.
 `POST /api/v1/organisation-channels/redeem` accepts `code`, `platform`, and
 `external_id`; the association ID is not needed. It returns the linked channel on success or
 `false` for an invalid, used, or expired code. Association creation returns
-the ID alongside the code. This endpoint currently has no authentication or
+the ID alongside the code. External IDs are globally unique across channels;
+attempting to link an existing ID returns a validation error. Resolve any
+duplicate external IDs before running the uniqueness migration.
+This endpoint currently has no authentication or
 platform identity verification; do not expose it to untrusted clients.
 
 Event creation requires a `source`. For any source other than `web`, it also
-requires an `external_id` matching a channel registered for that organisation
-and platform. Integration requests are not authenticated, so clients can supply
-another channel's identifiers. Do not expose the endpoint to untrusted clients.
+requires an `external_id` matching a channel registered for that platform.
+The organisation ID is inferred from that channel; if supplied,
+it must match. Inactive channels and channels without a valid verification
+timestamp are rejected with HTTP 401. Integration requests are not authenticated,
+so clients can supply another channel's identifiers. Do not expose the endpoint
+to untrusted clients.
+
+Event updates and deletions require `source` and `external_id` for an active,
+verified channel belonging to the event's organisation. Updates cannot move an
+event to another organisation. These identifiers do not authenticate the
+caller; do not expose these endpoints to untrusted clients.
+
+`GET /api/v1/events/recent?external_id=...` returns up to five events for the
+organisation linked to an active, verified channel, newest created first.
+The external ID is matched across platforms. Each item contains `id`, `description`,
+`event_start`, and `event_end`. Errors are JSON, including when the request
+does not specify an `Accept` header.
+The channel identifier does not authenticate the caller; do not expose this
+endpoint to untrusted clients or rely on it to authorize event modifications.
+
+`GET /api/v1/events/clash?date=2027-01-30` returns all events whose
+`event_start` calendar date matches the supplied date, across organisations.
+Dates such as `1/30/2027` and date-times are also accepted; the calendar date
+is used as supplied, without timezone conversion. Event end dates are not
+considered. For edits, pass `exclude_id` to omit the event being edited.
+The response is an array of events ordered by start time and ID. This is an
+advisory check: clients must offer the option to ignore a clash or change the
+date; event creation and updates do not enforce it.
 
 For `source: web`, event creation requires a logged-in Laravel web session and
 sets `user_id` to the authenticated user, regardless of the submitted value.

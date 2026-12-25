@@ -6,7 +6,9 @@ use App\Models\Association;
 use App\Models\Organisation;
 use App\Models\OrganisationChannel;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AssociationService
 {
@@ -67,41 +69,51 @@ class AssociationService
         string $external_id
     ): OrganisationChannel|false {
 
-        return DB::transaction(function () use (
-            $code,
-            $platform,
-            $external_id
-        ) {
-
-            $codeHash = hash('sha256', $code);
-
-            $association = Association::where('code_hash', $codeHash)
-                ->lockForUpdate()
-                ->first();
-
-            if (
-                $association === null ||
-                !hash_equals($association->code_hash, $codeHash) ||
-                $association->used_at !== null ||
-                $association->expires_at->isPast()
+        try {
+            return DB::transaction(function () use (
+                $code,
+                $platform,
+                $external_id
             ) {
-                return false;
+
+                $codeHash = hash('sha256', $code);
+
+                $association = Association::where('code_hash', $codeHash)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (
+                    $association === null ||
+                    !hash_equals($association->code_hash, $codeHash) ||
+                    $association->used_at !== null ||
+                    $association->expires_at->isPast()
+                ) {
+                    return false;
+                }
+
+                $association->used_at = now();
+                $association->save();
+
+                $associationChannel = new OrganisationChannel();
+
+                $associationChannel->organisation_id = $association->organisation_id;
+                $associationChannel->platform = $platform;
+                $associationChannel->external_id = $external_id;
+                $associationChannel->linked_by_external_user_id = $association->created_by;
+                $associationChannel->verified_at = now();
+
+                $associationChannel->save();
+
+                return $associationChannel;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            if (! OrganisationChannel::where('external_id', $external_id)->exists()) {
+                throw $exception;
             }
 
-            $association->used_at = now();
-            $association->save();
-
-            $associationChannel = new OrganisationChannel();
-
-            $associationChannel->organisation_id = $association->organisation_id;
-            $associationChannel->platform = $platform;
-            $associationChannel->external_id = $external_id;
-            $associationChannel->linked_by_external_user_id = $association->created_by;
-            $associationChannel->verified_at = now();
-
-            $associationChannel->save();
-
-            return $associationChannel;
-        });
+            throw ValidationException::withMessages([
+                'external_id' => 'The external ID is already linked to a channel.',
+            ]);
+        }
     }
 }

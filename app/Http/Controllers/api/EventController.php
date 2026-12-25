@@ -25,6 +25,30 @@ class EventController extends Controller
         ));
     }
 
+    public function recent(Request $request)
+    {
+        $validated = $request->validate([
+            'external_id' => ['required', 'string', 'max:100'],
+        ]);
+
+        return response()->json($this->eventService->recentForChannel(
+            $validated['external_id']
+        ));
+    }
+
+    public function clash(Request $request)
+    {
+        $validated = $request->validate([
+            'date' => ['required', 'string', 'date'],
+            'exclude_id' => ['sometimes', 'required', 'integer', 'min:1'],
+        ]);
+
+        return response()->json($this->eventService->clashingOn(
+            $validated['date'],
+            isset($validated['exclude_id']) ? (int) $validated['exclude_id'] : null
+        ));
+    }
+
     /**
      * Display the specified event.
      *
@@ -39,12 +63,13 @@ class EventController extends Controller
     /**
      * Remove the specified event.
      *
+     * @param \Illuminate\Http\Request $request
      * @param int $id Event ID.
      * @return \Illuminate\Http\JsonResponse
      */
-    public function destroy(int $id)
+    public function destroy(Request $request, int $id)
     {
-        $this->eventService->delete($id);
+        $this->eventService->delete($id, $request->all());
         return response()->json(null, 204);
     }
 

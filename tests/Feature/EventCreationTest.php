@@ -8,6 +8,7 @@ use App\Services\EventService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -21,10 +22,12 @@ class EventCreationTest extends TestCase
         $organisation->channels()->create([
             'platform' => 'discord',
             'external_id' => '123456789012345678',
+            'verified_at' => now(),
         ]);
         $organisation->channels()->create([
             'platform' => 'telegram',
             'external_id' => '-100123',
+            'verified_at' => now(),
         ]);
         $payload = $this->eventPayload($organisation);
 
@@ -33,6 +36,7 @@ class EventCreationTest extends TestCase
         ])->assertOk()
             ->assertJsonPath('organisation_id', $organisation->id)
             ->assertJsonPath('user_id', null);
+        unset($payload['organisation_id']);
         $this->postJson('/api/v1/events', $payload + [
             'source' => 'telegram', 'external_id' => '-100123',
             'user_id' => User::factory()->create()->id,
@@ -96,18 +100,62 @@ class EventCreationTest extends TestCase
     {
         $organisation = Organisation::factory()->create();
         $other = Organisation::factory()->create();
-        $organisation->channels()->create(['platform' => 'discord', 'external_id' => 'ours']);
-        $other->channels()->create(['platform' => 'discord', 'external_id' => 'theirs']);
+        $organisation->channels()->create(['platform' => 'discord', 'external_id' => 'ours', 'verified_at' => now()]);
+        $other->channels()->create(['platform' => 'discord', 'external_id' => 'theirs', 'verified_at' => now()]);
         $payload = $this->eventPayload($organisation);
 
         foreach ([
             ['source' => 'discord', 'external_id' => 'unknown'],
-            ['source' => 'discord', 'external_id' => 'theirs'],
             ['source' => 'telegram', 'external_id' => 'ours'],
         ] as $source) {
             $this->postJson('/api/v1/events', $payload + $source)
                 ->assertUnprocessable()->assertJsonValidationErrors('external_id');
         }
+        $this->postJson('/api/v1/events', $payload + ['source' => 'discord', 'external_id' => 'theirs'])
+            ->assertUnprocessable()->assertJsonValidationErrors('organisation_id');
+        $this->assertDatabaseCount('events', 0);
+    }
+
+    public function test_channel_lookup_uses_the_source_as_well_as_the_external_id(): void
+    {
+        $discordOrganisation = Organisation::factory()->create();
+        $telegramOrganisation = Organisation::factory()->create();
+        $discordOrganisation->channels()->create([
+            'platform' => 'discord', 'external_id' => 'discord-id', 'verified_at' => now(),
+        ]);
+        $telegramOrganisation->channels()->create([
+            'platform' => 'telegram', 'external_id' => 'telegram-id', 'verified_at' => now(),
+        ]);
+        $payload = $this->eventPayload($discordOrganisation);
+        unset($payload['organisation_id']);
+
+        $this->postJson('/api/v1/events', $payload + ['source' => 'telegram', 'external_id' => 'discord-id'])
+            ->assertUnprocessable()->assertJsonValidationErrors('external_id');
+        $this->postJson('/api/v1/events', $payload + ['source' => 'telegram', 'external_id' => 'telegram-id'])
+            ->assertOk()->assertJsonPath('organisation_id', $telegramOrganisation->id);
+        $this->assertDatabaseHas('events', ['organisation_id' => $telegramOrganisation->id]);
+    }
+
+    public function test_inactive_or_unverified_channels_are_unauthorized(): void
+    {
+        $organisation = Organisation::factory()->create();
+        $channel = $organisation->channels()->create([
+            'platform' => 'discord',
+            'external_id' => 'channel',
+            'is_active' => false,
+            'verified_at' => now(),
+        ]);
+        $payload = $this->eventPayload($organisation) + ['source' => 'discord', 'external_id' => 'channel'];
+        unset($payload['organisation_id']);
+
+        $this->postJson('/api/v1/events', $payload)->assertUnauthorized();
+        DB::table('organisation_channels')->where('id', $channel->id)->update([
+            'is_active' => true,
+            'verified_at' => null,
+        ]);
+        $this->postJson('/api/v1/events', $payload)->assertUnauthorized();
+        DB::table('organisation_channels')->where('id', $channel->id)->update(['verified_at' => 'not a timestamp']);
+        $this->postJson('/api/v1/events', $payload)->assertUnauthorized();
         $this->assertDatabaseCount('events', 0);
     }
 
@@ -125,13 +173,13 @@ class EventCreationTest extends TestCase
         unset($withoutOrganisation['organisation_id']);
         $this->postJson('/api/v1/events', $withoutOrganisation + [
             'source' => 'discord', 'external_id' => 'channel',
-        ])->assertUnprocessable()->assertJsonValidationErrors('organisation_id');
+        ])->assertUnprocessable()->assertJsonValidationErrors('external_id');
         $this->postJson('/api/v1/events', array_merge($payload, [
             'source' => 'discord', 'external_id' => 'channel', 'organisation_id' => 'invalid',
         ]))->assertUnprocessable()->assertJsonValidationErrors('organisation_id');
         $this->postJson('/api/v1/events', array_merge($payload, [
             'source' => 'discord', 'external_id' => 'channel', 'organisation_id' => 999,
-        ]))->assertNotFound();
+        ]))->assertUnprocessable()->assertJsonValidationErrors('external_id');
         $this->assertDatabaseCount('events', 0);
     }
 

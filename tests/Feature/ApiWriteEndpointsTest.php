@@ -120,4 +120,22 @@ class ApiWriteEndpointsTest extends TestCase
         $this->postJson('/api/v1/organisation-channels/redeem', array_merge($payload, ['code' => 'UNKNOWN']))
             ->assertOk()->assertContent('false');
     }
+
+    public function test_redeem_rejects_duplicate_external_ids_without_consuming_the_code(): void
+    {
+        $organisation = Organisation::factory()->create();
+        $organisation->channels()->create(['platform' => 'discord', 'external_id' => 'shared']);
+        $association = app(AssociationService::class)->createAssociation(
+            [], Organisation::factory()->create(), User::factory()->create()
+        );
+        $payload = ['code' => $association['code'], 'platform' => 'telegram', 'external_id' => 'shared'];
+
+        $this->postJson('/api/v1/organisation-channels/redeem', $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('external_id');
+        $this->assertNull(DB::table('association_codes')->where('id', $association['association_id'])->value('used_at'));
+        $this->assertDatabaseCount('organisation_channels', 1);
+        $payload['external_id'] = 'another-channel';
+        $this->postJson('/api/v1/organisation-channels/redeem', $payload)->assertOk()
+            ->assertJsonPath('external_id', 'another-channel');
+    }
 }

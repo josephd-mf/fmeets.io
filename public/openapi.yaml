@@ -182,8 +182,9 @@ paths:
         `SANCTUM_STATEFUL_DOMAINS`.
 
         For a non-web source such as `telegram` or `discord`, `external_id`
-        must match a channel registered to the specified organisation with the
-        same platform as `source`. No user ID is required or associated with
+        must match an active, verified channel with the same platform as `source`.
+        The organisation ID is inferred from the channel; if supplied, it must
+        match. No user ID is required or associated with
         integration-created events; any submitted `user_id` is ignored.
         Channel matching does not authenticate the integration or verify that
         the initiating user is an admin; those checks are not yet enforced here.
@@ -216,7 +217,6 @@ paths:
                 value:
                   source: telegram
                   external_id: '-1001234567890'
-                  organisation_id: 1
                   description: Community meetup
                   event_start: '2027-01-30 12:00:00'
                   event_end: '2027-01-30 14:00:00'
@@ -228,11 +228,76 @@ paths:
               schema:
                 $ref: '#/components/schemas/Event'
         '401':
-          description: A web request is not authenticated
+          description: Web request unauthenticated, or channel inactive or unverified
         '419':
           description: CSRF token missing or invalid for a stateful request
-        '404':
-          description: Organisation not found for a non-web source
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /events/clash:
+    get:
+      tags: [Events]
+      summary: Find events starting on a calendar date
+      description: |
+        Returns events across organisations whose event_start date matches the
+        supplied date, ordered by start time and ID. The input calendar date is
+        used as supplied without timezone conversion; event end dates are not
+        considered. This is advisory and does not block creation or updates.
+        Clients should allow users to ignore clashes or change the date.
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: A valid date or date-time, for example 2027-01-30 or 1/30/2027.
+          schema: { type: string }
+        - name: exclude_id
+          in: query
+          description: Event ID to omit when editing an existing event.
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Matching events, or an empty array
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Event'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /events/recent:
+    get:
+      tags: [Events]
+      summary: List the five most recently created events for a channel
+      description: |
+        Results belong to the organisation linked to the active, verified
+        channel. Ties in creation time are ordered by descending ID.
+        External IDs are globally unique and matched across platforms.
+        The channel identifier does not authenticate the caller or authorize
+        event modifications. Do not expose this endpoint to untrusted clients.
+      parameters:
+        - name: external_id
+          in: query
+          required: true
+          description: Channel external ID
+          schema: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: Up to five events, newest created first
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 5
+                items:
+                  type: object
+                  required: [id, description, event_start, event_end]
+                  properties:
+                    id: { type: integer }
+                    description: { type: string }
+                    event_start: { type: string, description: Event start in database date-time format. }
+                    event_end: { type: string, description: Event end in database date-time format. }
+        '401':
+          description: Channel inactive or unverified
         '422':
           $ref: '#/components/responses/ValidationError'
   /events/{id}:
@@ -253,12 +318,13 @@ paths:
     put:
       tags: [Events]
       summary: Replace or update an event
+      description: Requires an active, verified channel belonging to the event's organisation. Channel identifiers do not authenticate the caller.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/EventInput'
+              $ref: '#/components/schemas/EventUpdateInput'
       responses:
         '200':
           description: Event updated
@@ -266,17 +332,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Event'
+        '401':
+          description: Channel is inactive or unverified
+        '403':
+          description: Event belongs to a different organisation
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     patch:
       tags: [Events]
       summary: Partially update an event
+      description: Requires an active, verified channel belonging to the event's organisation. Channel identifiers do not authenticate the caller.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/EventInput'
+              $ref: '#/components/schemas/EventUpdateInput'
       responses:
         '200':
           description: Event updated
@@ -284,16 +357,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Event'
+        '401':
+          description: Channel is inactive or unverified
+        '403':
+          description: Event belongs to a different organisation
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
     delete:
       tags: [Events]
       summary: Delete an event
+      description: Requires an active, verified channel belonging to the event's organisation. Channel identifiers do not authenticate the caller.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, external_id]
+              properties:
+                source: { type: string, minLength: 1, maxLength: 100, description: Channel platform. }
+                external_id: { type: string, minLength: 1, maxLength: 100 }
+                organisation_id:
+                  type: integer
+                  minimum: 1
+                  description: If supplied, must match the channel organisation.
       responses:
         '204':
           description: Event deleted
+        '401':
+          description: Channel is inactive or unverified
+        '403':
+          description: Event belongs to a different organisation
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
   /users:
     get:
       tags: [Users]
@@ -415,8 +515,9 @@ paths:
       tags: [Organisation Channels]
       summary: Redeem an organisation association code
       description: |
-        Redeems a one-time association code and creates or updates the external
-        organisation channel link. Returns `false` for unknown, used, or expired codes.
+        Redeems a one-time association code and creates the external organisation
+        channel link. External IDs must be unique across all channels. Returns
+        `false` for unknown, used, or expired codes.
       requestBody:
         required: true
         content:
@@ -560,9 +661,22 @@ components:
         event_end: { type: string, format: date-time }
         user_id: { type: integer }
         organisation_id: { type: integer }
+    EventUpdateInput:
+      type: object
+      required: [source, external_id]
+      properties:
+        source: { type: string, minLength: 1, maxLength: 100, description: Channel platform. }
+        external_id: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string }
+        event_start: { type: string, format: date-time }
+        event_end: { type: string, format: date-time }
+        user_id: { type: integer }
+        organisation_id:
+          type: integer
+          description: If supplied, must match the channel organisation; events cannot be moved.
     EventCreateInput:
       type: object
-      required: [description, event_start, event_end, organisation_id, source]
+      required: [description, event_start, event_end, source]
       properties:
         description: { type: string }
         event_start:
@@ -571,7 +685,9 @@ components:
         event_end:
           type: string
           description: Event end in database date-time format, for example 2027-01-30 14:00:00.
-        organisation_id: { type: integer }
+        organisation_id:
+          type: integer
+          description: Inferred from the channel for non-web sources; if supplied, it must match.
         user_id:
           type: integer
           description: Optional and ignored; web events use the session user and integrations do not set a user.
@@ -588,6 +704,8 @@ components:
           source:
             const: web
         required: [source]
+      then:
+        required: [organisation_id]
       else:
         required: [external_id]
         properties:

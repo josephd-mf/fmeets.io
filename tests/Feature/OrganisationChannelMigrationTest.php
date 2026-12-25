@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Organisation;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,55 @@ use Tests\TestCase;
 class OrganisationChannelMigrationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_external_ids_are_unique_across_platforms_and_organisations(): void
+    {
+        $organisation = Organisation::factory()->create();
+        $organisation->channels()->create(['platform' => 'telegram', 'external_id' => 'shared']);
+
+        foreach ([$organisation, Organisation::factory()->create()] as $other) {
+            try {
+                $other->channels()->create(['platform' => 'discord', 'external_id' => 'shared']);
+                $this->fail('A duplicate external ID was accepted.');
+            } catch (UniqueConstraintViolationException $exception) {
+                $this->assertDatabaseCount('organisation_channels', 1);
+            }
+        }
+
+        $organisation->channels()->create(['platform' => 'discord', 'external_id' => 'different']);
+        $this->assertDatabaseCount('organisation_channels', 2);
+    }
+
+    public function test_unique_external_id_migration_rejects_existing_duplicates(): void
+    {
+        $migration = require database_path(
+            'migrations'.DIRECTORY_SEPARATOR.'2026_12_25_000000_make_channel_external_id_unique.php'
+        );
+        $migration->down();
+
+        $first = Organisation::factory()->create();
+        $second = Organisation::factory()->create();
+        $first->channels()->create(['platform' => 'discord', 'external_id' => 'shared']);
+        $second->channels()->create(['platform' => 'telegram', 'external_id' => 'shared']);
+
+        $this->get('/api/v1/events/recent?external_id=shared')
+            ->assertUnprocessable()->assertJsonValidationErrors('external_id');
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Duplicate channel external IDs exist');
+        $migration->up();
+    }
+
+    public function test_unique_external_id_migration_can_be_rolled_back_and_reapplied(): void
+    {
+        $migration = require database_path(
+            'migrations'.DIRECTORY_SEPARATOR.'2026_12_25_000000_make_channel_external_id_unique.php'
+        );
+
+        $migration->down();
+        $this->assertFalse(Schema::hasIndex('organisation_channels', ['external_id'], 'unique'));
+        $migration->up();
+        $this->assertTrue(Schema::hasIndex('organisation_channels', ['external_id'], 'unique'));
+    }
 
     public function test_channel_table_rename_can_be_rolled_back_and_reapplied(): void
     {

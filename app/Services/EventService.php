@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Event;
 use App\Models\OrganisationChannel;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -20,8 +22,19 @@ class EventService
         'created_at',
     ];
 
-    public function __construct(private OrganisationService $organisationService)
+    /**
+     * @return Collection<int, Event>
+     */
+    public function clashingOn(string $date, ?int $excludeId = null): Collection
     {
+        $day = CarbonImmutable::parse($date)->toDateString();
+
+        return Event::query()
+            ->whereDate('event_start', $day)
+            ->when($excludeId !== null, fn ($query) => $query->where('id', '!=', $excludeId))
+            ->orderBy('event_start')
+            ->orderBy('id')
+            ->get();
     }
 
     /**
@@ -35,7 +48,7 @@ class EventService
         $validated = Validator::make($data, [
             'source' => ['required', 'string'],
             'external_id' => ['required_unless:source,web', 'nullable', 'string', 'max:100'],
-            'organisation_id' => ['required_unless:source,web', 'nullable', 'integer', 'min:1'],
+            'organisation_id' => ['nullable', 'integer', 'min:1'],
         ])->validate();
 
         if ($validated['source'] === 'web') {
@@ -45,22 +58,86 @@ class EventService
         } else {
             unset($data['user_id']);
 
-            $channels = $this->organisationService->getChannels((int) $validated['organisation_id']);
-            $matched = $channels->contains(
-                fn (OrganisationChannel $channel): bool => $channel->platform === $validated['source']
-                    && $channel->external_id === $validated['external_id']
-            );
+            $channel = $this->findActiveChannel($validated['source'], $validated['external_id']);
 
-            if (! $matched) {
+            if (isset($validated['organisation_id'])
+                && (int) $validated['organisation_id'] !== (int) $channel->organisation_id) {
                 throw ValidationException::withMessages([
-                    'external_id' => 'The external ID does not match a channel registered for this organisation and source.',
+                    'organisation_id' => 'The organisation ID does not match the channel.',
                 ]);
             }
+
+            $data['organisation_id'] = $channel->organisation_id;
         }
 
         unset($data['source'], $data['external_id']);
 
         return Event::create($data);
+    }
+
+    /**
+     * @return Collection<int, Event>
+     */
+    public function recentForChannel(string $externalId): Collection
+    {
+        $validated = Validator::make([
+            'external_id' => $externalId,
+        ], [
+            'external_id' => ['required', 'string', 'max:100'],
+        ])->validate();
+
+        $channels = OrganisationChannel::query()
+            ->where('external_id', $validated['external_id'])
+            ->get()
+            ->filter(fn (OrganisationChannel $channel): bool => $channel->external_id === $validated['external_id']);
+
+        if ($channels->isEmpty()) {
+            throw ValidationException::withMessages([
+                'external_id' => 'The external ID does not match a registered channel.',
+            ]);
+        }
+
+        if ($channels->count() > 1) {
+            throw ValidationException::withMessages([
+                'external_id' => 'The external ID is linked to multiple channels.',
+            ]);
+        }
+
+        $channel = $channels->first();
+        abort_if(! $this->isActiveAndVerified($channel), 401, 'The channel is inactive or unverified.');
+
+        return Event::query()
+            ->where('organisation_id', $channel->organisation_id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get(['id', 'description', 'event_start', 'event_end']);
+    }
+
+    private function findActiveChannel(string $platform, string $externalId): OrganisationChannel
+    {
+        $channel = OrganisationChannel::query()
+            ->where('platform', $platform)
+            ->where('external_id', $externalId)
+            ->first();
+
+        if ($channel === null || $channel->platform !== $platform || $channel->external_id !== $externalId) {
+            throw ValidationException::withMessages([
+                'external_id' => 'The external ID does not match a channel registered for this source.',
+            ]);
+        }
+
+        abort_if(! $this->isActiveAndVerified($channel), 401, 'The channel is inactive or unverified.');
+
+        return $channel;
+    }
+
+    private function isActiveAndVerified(OrganisationChannel $channel): bool
+    {
+        return $channel->is_active && Validator::make(
+            ['verified_at' => $channel->getRawOriginal('verified_at')],
+            ['verified_at' => ['required', 'date']]
+        )->passes();
     }
 
     /**
@@ -88,21 +165,48 @@ class EventService
     public function update(int $id, array $data): Event
     {
         $event = Event::findOrFail($id);
+        $this->checkChannelForEvent($event, $data);
+
+        unset($data['source'], $data['external_id'], $data['organisation_id']);
         $event->update($data);
 
         return $event;
     }
 
     /**
+     * @param array<string, mixed> $data
+     */
+    private function checkChannelForEvent(Event $event, array $data): void
+    {
+        $validated = Validator::make($data, [
+            'source' => ['required', 'string', 'max:100'],
+            'external_id' => ['required', 'string', 'max:100'],
+            'organisation_id' => ['sometimes', 'required', 'integer', 'min:1'],
+        ])->validate();
+
+        $channel = $this->findActiveChannel($validated['source'], $validated['external_id']);
+        abort_if((int) $event->organisation_id !== (int) $channel->organisation_id, 403, 'The event does not belong to this channel.');
+
+        if (isset($validated['organisation_id'])
+            && (int) $validated['organisation_id'] !== (int) $channel->organisation_id) {
+            throw ValidationException::withMessages([
+                'organisation_id' => 'The organisation ID does not match the channel.',
+            ]);
+        }
+    }
+
+    /**
      * Delete an event by its ID.
      *
      * @param int $id Event ID.
+     * @param array<string, mixed> $data Channel details.
      *
      * @throws \Illuminate\Database\Eloquent\ModelNotFoundException
      */
-    public function delete(int $id): void
+    public function delete(int $id, array $data): void
     {
         $event = Event::findOrFail($id);
+        $this->checkChannelForEvent($event, $data);
         $event->delete();
     }
 
