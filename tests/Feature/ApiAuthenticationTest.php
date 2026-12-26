@@ -136,17 +136,72 @@ class ApiAuthenticationTest extends TestCase
         ])->assertBadRequest()->assertJsonPath('error', 'invalid_grant');
     }
 
-    public function test_local_login_rejects_non_admins_and_invalid_passwords(): void
+    public function test_local_login_accepts_both_roles_and_logout_ends_the_session(): void
+    {
+        foreach (['User', 'Admin'] as $role) {
+            $user = User::factory()->create(['role' => $role, 'password' => 'correct-password']);
+
+            $this->post('/login', ['email' => $user->email, 'password' => 'correct-password'])
+                ->assertRedirect('/');
+            $this->assertAuthenticatedAs($user);
+            $this->get('/')->assertOk()->assertSeeText("Signed in as {$user->name} ({$role})")
+                ->assertSee('Sign out');
+            $this->post('/logout')->assertRedirect('/');
+            $this->assertGuest();
+        }
+    }
+
+    public function test_local_login_rejects_invalid_passwords(): void
     {
         $user = User::factory()->create(['password' => 'correct-password']);
-        $this->post('/login', ['email' => $user->email, 'password' => 'correct-password'])
-            ->assertSessionHasErrors('email');
-        $this->assertGuest();
 
-        $user->update(['role' => 'Admin']);
         $this->post('/login', ['email' => $user->email, 'password' => 'incorrect'])
             ->assertSessionHasErrors('email');
         $this->assertGuest();
+    }
+
+    public function test_regular_users_cannot_authorize_oauth_clients_or_access_admin_web_routes(): void
+    {
+        $user = User::factory()->create(['password' => 'correct-password']);
+        $client = app(ClientRepository::class)->createAuthorizationCodeGrantClient(
+            'Example client', ['https://client.example/callback'], false
+        );
+        $url = '/oauth/authorize?'.http_build_query([
+            'client_id' => $client->id,
+            'redirect_uri' => 'https://client.example/callback',
+            'response_type' => 'code',
+            'state' => 'test-state',
+            'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', str_repeat('a', 64), true)), '+/', '-_'), '='),
+            'code_challenge_method' => 'S256',
+        ]);
+
+        $this->get($url)->assertRedirect('/login');
+        $this->post('/login', ['email' => $user->email, 'password' => 'correct-password'])
+            ->assertRedirectContains('/oauth/authorize?');
+        $this->get($url)->assertForbidden();
+        $this->post('/oauth/authorize')->assertForbidden();
+        $this->post('/associations/test')->assertForbidden();
+    }
+
+    public function test_demoted_admin_cannot_approve_an_existing_oauth_request(): void
+    {
+        $admin = User::factory()->create(['role' => 'Admin']);
+        $client = app(ClientRepository::class)->createAuthorizationCodeGrantClient(
+            'Example client', ['https://client.example/callback'], false
+        );
+        $this->actingAs($admin)->get('/oauth/authorize?'.http_build_query([
+            'client_id' => $client->id,
+            'redirect_uri' => 'https://client.example/callback',
+            'response_type' => 'code',
+            'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', str_repeat('a', 64), true)), '+/', '-_'), '='),
+            'code_challenge_method' => 'S256',
+        ]))->assertOk();
+
+        $admin->update(['role' => 'User']);
+        $this->post('/oauth/authorize', [
+            'client_id' => $client->id,
+            'auth_token' => session('authToken'),
+        ])->assertForbidden();
     }
 
     public function test_login_attempts_are_rate_limited(): void

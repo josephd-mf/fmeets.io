@@ -135,6 +135,10 @@ paths:
     get:
       tags: [Events]
       summary: List events
+      description: |
+        An external ID filters by the organisation of its active, verified
+        channel, matched across platforms. If organisation_id is also supplied,
+        it must match. The channel identifier does not authenticate the caller.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
@@ -155,6 +159,14 @@ paths:
         - name: user_id
           in: query
           schema: { type: integer }
+        - name: organisation_id
+          in: query
+          description: Must be a positive integer matching the channel when external_id is supplied.
+          schema: { type: integer }
+        - name: external_id
+          in: query
+          description: Channel external ID
+          schema: { type: string, minLength: 1, maxLength: 100 }
         - name: created_at
           in: query
           schema: { type: string, format: date-time }
@@ -172,6 +184,10 @@ paths:
                         type: array
                         items:
                           $ref: '#/components/schemas/Event'
+        '401':
+          description: Channel inactive or unverified, or caller unauthenticated
+        '422':
+          $ref: '#/components/responses/ValidationError'
     post:
       tags: [Events]
       summary: Create an event

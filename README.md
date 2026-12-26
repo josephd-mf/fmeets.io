@@ -34,8 +34,9 @@ and trusted proxies as appropriate before deploying. CLI and web PHP must both
 have the required extensions enabled.
 
 Create the initial admin through a trusted server-side process by assigning
-`users.role` to `Admin`; there is no public registration. Admins can sign in
-at `/login` to approve OAuth requests. Register authorization-code clients
+`users.role` to `Admin`; there is no public registration. Both `User` and
+`Admin` accounts can sign in at `/login` and sign out from the home page.
+Only admins can authorize OAuth clients or access the API. Register authorization-code clients
 on the server with `php artisan passport:client`; use `--public` for public
 clients, which must use PKCE. Use exact HTTPS redirect URIs, and keep client
 secrets private. OAuth clients should use state and PKCE, and exchange the
@@ -71,6 +72,12 @@ Event updates and deletions require `source` and `external_id` for an active,
 verified channel belonging to the event's organisation. Updates cannot move an
 event to another organisation. These identifiers do not authenticate the
 caller; these endpoints also require an admin credential.
+
+`GET /api/v1/events?external_id=...` filters the paginated event list by the
+organisation linked to an active, verified channel, matched across platforms.
+An optional `organisation_id` must match that channel. Invalid or unknown
+external IDs are rejected; the identifier does not authenticate the caller.
+The endpoint also accepts `organisation_id` without an external ID.
 
 `GET /api/v1/events/recent?external_id=...` returns up to five events for the
 organisation linked to an active, verified channel, newest created first.

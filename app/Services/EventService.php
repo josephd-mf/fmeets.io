@@ -20,6 +20,7 @@ class EventService
         'user_id',
         'post_code',
         'created_at',
+        'organisation_id'
     ];
 
     /**
@@ -86,10 +87,22 @@ class EventService
             'external_id' => ['required', 'string', 'max:100'],
         ])->validate();
 
+        $channel = $this->findActiveChannelByExternalId($validated['external_id']);
+
+        return Event::query()
+            ->where('organisation_id', $channel->organisation_id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get(['id', 'description', 'event_start', 'event_end']);
+    }
+
+    private function findActiveChannelByExternalId(string $externalId): OrganisationChannel
+    {
         $channels = OrganisationChannel::query()
-            ->where('external_id', $validated['external_id'])
+            ->where('external_id', $externalId)
             ->get()
-            ->filter(fn (OrganisationChannel $channel): bool => $channel->external_id === $validated['external_id']);
+            ->filter(fn (OrganisationChannel $channel): bool => $channel->external_id === $externalId);
 
         if ($channels->isEmpty()) {
             throw ValidationException::withMessages([
@@ -106,12 +119,7 @@ class EventService
         $channel = $channels->first();
         abort_if(! $this->isActiveAndVerified($channel), 401, 'The channel is inactive or unverified.');
 
-        return Event::query()
-            ->where('organisation_id', $channel->organisation_id)
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->limit(5)
-            ->get(['id', 'description', 'event_start', 'event_end']);
+        return $channel;
     }
 
     private function findActiveChannel(string $platform, string $externalId): OrganisationChannel
@@ -213,7 +221,7 @@ class EventService
     /**
      * Query events with optional field filters, sorting, and pagination.
      *
-     * @param array<string, mixed> $filters Exact field/value pairs used to filter events.
+     * @param array<string, mixed> $filters Exact event fields, or external_id to resolve a channel's organisation.
      * @param string|null $sortBy Field used to sort events.
      * @param string $sortDirection Sort direction ('asc' or 'desc').
      * @param int $perPage Number of events per page, from 1 to 100.
@@ -227,6 +235,25 @@ class EventService
         int $perPage = 15,
         int $page = 1
     ): array {
+        if (array_key_exists('external_id', $filters)) {
+            $validated = Validator::make($filters, [
+                'external_id' => ['required', 'string', 'max:100'],
+                'organisation_id' => ['sometimes', 'required', 'integer', 'min:1'],
+            ])->validate();
+
+            $channel = $this->findActiveChannelByExternalId($validated['external_id']);
+
+            if (isset($validated['organisation_id'])
+                && (int) $validated['organisation_id'] !== (int) $channel->organisation_id) {
+                throw ValidationException::withMessages([
+                    'organisation_id' => 'The organisation ID does not match the channel.',
+                ]);
+            }
+
+            $filters['organisation_id'] = $channel->organisation_id;
+            unset($filters['external_id']);
+        }
+
         $allowedFields = self::QUERYABLE_FIELDS;
         $query = Event::query();
 
