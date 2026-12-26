@@ -24,6 +24,23 @@ All `/api/v1` routes require an OAuth access token or API key belonging to an
 there is no per-organisation isolation. The user and organisation write
 endpoints do not yet have request validation.
 
+### Website setup
+
+The home page shows ongoing events and events starting in the next seven days.
+Organisation search and those event details are public; only names, towns,
+event details, and organisation addresses are exposed, not administrator emails.
+Selecting an organisation filters the event list and map.
+
+Set `GOOGLE_MAPS_BROWSER_KEY` to a Google Maps browser key with Maps JavaScript
+API and Geocoding API enabled. Restrict the key to your site's HTTP referrers
+and those APIs, and enable billing for the Google Cloud project. The browser
+sends organisation addresses to Google to locate the event markers. If the
+key is absent or the map fails, event details remain available below the map.
+
+Configure `APP_URL` and a working mail transport before using the password reset
+flow. The default `log` mailer writes reset links to application logs instead of
+sending email; do not use it for production password resets.
+
 ### OAuth and API keys
 
 Install dependencies with PHP's OpenSSL and sodium extensions enabled, then run

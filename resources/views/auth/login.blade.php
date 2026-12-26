@@ -18,6 +18,9 @@
     <main>
         <h1>Sign in</h1>
         <p>Sign in to your account.</p>
+        @if (session('status'))
+            <p role="status">{{ session('status') }}</p>
+        @endif
         @if ($errors->any())
             <p role="alert">{{ $errors->first() }}</p>
         @endif
@@ -27,6 +30,7 @@
             <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
             <button type="submit">Sign in</button>
         </form>
+        <p><a href="{{ route('password.request') }}">Forgot your password?</a></p>
     </main>
 </body>
 </html>
