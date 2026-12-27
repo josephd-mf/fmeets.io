@@ -16,10 +16,13 @@ a { color: #f0c4ff; }
 main { max-width: 640px; margin: 0 auto; padding: 45px 18px 70px; }
 .search-section { max-width: 500px; margin: 0 auto 34px; position: relative; }
 #organisation-search { width: 100%; padding: 5px 8px; border: 0; border-radius: 0; background: #fff; color: #161616; font-size: 1.7rem; }
+.search-input-wrap { position: relative; }
+#selected-organisation-logo { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; object-fit: contain; }
+#organisation-search.has-logo { padding-left: 42px; }
 .search-results { position: absolute; z-index: 3; left: 0; right: 0; margin: 0; padding: 0; list-style: none; background: #fff; color: #111; box-shadow: 0 4px 12px #0008; }
 .search-results button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; text-align: left; border: 0; background: white; color: #111; }
 .search-results button:hover, .search-results button[aria-selected="true"] { background: #f3defb; }
-.search-results img { width: 54px; height: auto; }
+.search-results img { width: 54px; height: 54px; object-fit: contain; }
 .search-results small { display: block; color: #555; margin-top: 3px; }
 .search-status { margin: 6px 0 0; font-size: .9rem; color: #ddd; }
 h1 { font-size: 1.8rem; font-weight: 400; margin: 0 0 8px; }
@@ -32,6 +35,7 @@ h2 { font-size: 1.3rem; }
 .event-list { list-style: none; padding: 0; margin: 0; }
 .event-list li { padding: 14px 0; border-top: 1px solid #494949; overflow-wrap: anywhere; }
 .event-list p { margin: 6px 0; }
+.event-logo, .map-event-logo { width: 40px; height: 40px; object-fit: contain; vertical-align: middle; margin-right: 8px; }
 .text-button { padding: 5px; background: none; color: #efb8ff; border: 0; text-decoration: underline; }
 dialog, .auth-card { color-scheme: light; color: #1c1917; background: #fff; border: 0; border-radius: 8px; padding: 26px; width: min(420px, calc(100% - 32px)); }
 dialog::backdrop { background: #000b; }
@@ -52,6 +56,7 @@ dialog input, .auth-card input { display: block; width: 100%; margin-top: 5px; p
 .auth-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
 .auth-card { margin: 0; }
 .dashboard-main { max-width: 860px; }
+.organisation-logo { width: 120px; height: 120px; object-fit: contain; background: #fff; border-radius: 6px; }
 .dashboard-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0; }
 .dashboard-button { display: inline-block; padding: 11px 16px; background: #d154fb; color: #16071c; text-decoration: none; border-radius: 4px; }
 .dashboard-panel, .notice { margin: 20px 0; padding: 22px; background: #fff; color: #1c1917; border-radius: 8px; overflow-wrap: anywhere; color-scheme: light; }
@@ -59,6 +64,12 @@ dialog input, .auth-card input { display: block; width: 100%; margin-top: 5px; p
 .dashboard-panel a { color: #672482; }
 .dashboard-panel label { display: block; margin-top: 16px; }
 .dashboard-panel input, .dashboard-panel textarea { display: block; width: 100%; margin-top: 5px; padding: 10px; color: #111; background: #fff; border: 1px solid #777; border-radius: 4px; }
+.dashboard-channel { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-top: 1px solid #ddd; }
+.dashboard-channel p { margin: 4px 0; }
+.dashboard-channel > div { min-width: 0; }
+.dashboard-channel form { margin-left: auto; }
+.channel-unlink { margin-top: 0; }
+.channel-icon { width: 24px; height: 24px; flex: none; }
 .dashboard-event { padding: 12px 0; border-top: 1px solid #ddd; }
 .notice ul { margin: 0; }
 .notice.error { color: #a01616; }

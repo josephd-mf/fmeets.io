@@ -24,6 +24,7 @@ class HomeController extends Controller
             ->get([
                 'events.id', 'events.description', 'events.event_start', 'events.event_end',
                 'organisations.id as organisation_id', 'organisations.name as organisation_name',
+                'organisations.logo_path',
                 'organisations.address_1', 'organisations.address_2',
                 'organisations.town_city', 'organisations.post_code',
             ])
@@ -32,6 +33,7 @@ class HomeController extends Controller
                     'id' => $event->id,
                     'organisationId' => $event->organisation_id,
                     'organisation' => $event->organisation_name,
+                    'logoUrl' => Organisation::logoUrl($event->logo_path),
                     'description' => $event->description,
                     'start' => CarbonImmutable::parse($event->event_start)->format('D, j M Y H:i'),
                     'end' => CarbonImmutable::parse($event->event_end)->format('D, j M Y H:i'),
@@ -55,7 +57,13 @@ class HomeController extends Controller
             ->orderBy('name')
             ->orderBy('id')
             ->limit(10)
-            ->get(['id', 'name', 'town_city']);
+            ->get(['id', 'name', 'town_city', 'logo_path'])
+            ->map(fn (Organisation $organisation) => [
+                'id' => $organisation->id,
+                'name' => $organisation->name,
+                'town_city' => $organisation->town_city,
+                'logo_url' => Organisation::logoUrl($organisation->logo_path),
+            ]);
 
         return response()->json($organisations);
     }

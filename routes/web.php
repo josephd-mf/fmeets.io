@@ -33,6 +33,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard/organisations/{organisation}/remove', [OrganisationDashboardController::class, 'confirmRemoval'])->name('dashboard.organisations.remove');
     Route::delete('/dashboard/organisations/{organisation}', [OrganisationDashboardController::class, 'destroy'])->name('dashboard.organisations.destroy');
     Route::post('/dashboard/organisations/{organisation}/association', [OrganisationDashboardController::class, 'association'])->middleware('throttle:10,1')->name('dashboard.organisations.association');
+    Route::delete('/dashboard/organisations/{organisation}/channels/{channel}', [OrganisationDashboardController::class, 'unlinkChannel'])->whereNumber('channel')->name('dashboard.organisations.channels.unlink');
     Route::post('/dashboard/organisations/{organisation}/events', [OrganisationDashboardController::class, 'event'])->name('dashboard.organisations.events');
 });
 

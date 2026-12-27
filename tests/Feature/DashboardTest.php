@@ -8,15 +8,107 @@ use App\Models\Organisation;
 use App\Models\PendingEmailChange;
 use App\Models\User;
 use App\Notifications\VerifyEmailChange;
+use App\Services\AssociationService;
+use App\Services\OrganisationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_organisation_logo_can_be_uploaded_replaced_and_deleted(): void
+    {
+        Storage::fake('public');
+        $owner = User::factory()->create();
+        $data = ['name' => 'Logo group', 'town_city' => 'York', 'post_code' => 'YO1'];
+        $this->actingAs($owner)->post('/dashboard/organisations', $data + ['logo' => $this->logo(32, 64)])
+            ->assertRedirect();
+        $organisation = Organisation::where('name', 'Logo group')->firstOrFail();
+        $firstPath = $organisation->logo_path;
+        Storage::disk('public')->assertExists($firstPath);
+        $url = '/dashboard/organisations/'.$organisation->id;
+        $this->get($url)->assertOk()->assertSee(Organisation::logoUrl($firstPath));
+        $this->get($url.'/edit')->assertOk()->assertSee(Organisation::logoUrl($firstPath));
+
+        $this->patch($url, $data)->assertRedirect();
+        $this->assertSame($firstPath, $organisation->fresh()->logo_path);
+        $this->patch($url, $data + ['logo' => $this->logo(2048, 1024)->size(4096)])->assertRedirect();
+        $newPath = $organisation->fresh()->logo_path;
+        $this->assertNotSame($firstPath, $newPath);
+        Storage::disk('public')->assertMissing($firstPath);
+        Storage::disk('public')->assertExists($newPath);
+
+        $this->actingAs(User::factory()->create())->patch($url, $data + ['logo' => $this->logo()])->assertNotFound();
+        Storage::disk('public')->assertExists($newPath);
+        $this->actingAs($owner)->delete($url)->assertRedirect('/dashboard');
+        Storage::disk('public')->assertMissing($newPath);
+    }
+
+    public function test_organisation_logo_rejects_invalid_formats_dimensions_and_size(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create());
+        $data = ['name' => 'Logo group', 'town_city' => 'York', 'post_code' => 'YO1'];
+        $badFiles = [
+            $this->logo(31, 32),
+            $this->logo(32, 31),
+            $this->logo(2049, 32),
+            $this->logo(32, 2049),
+            $this->logo()->size(4097),
+            UploadedFile::fake()->createWithContent('logo.svg', '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+        ];
+        foreach ($badFiles as $logo) {
+            $this->from('/dashboard/organisations/create')
+                ->post('/dashboard/organisations', $data + ['logo' => $logo])
+                ->assertSessionHasErrors('logo');
+        }
+        $this->assertDatabaseCount('organisations', 0);
+        $this->assertSame([], Storage::disk('public')->allFiles('organisation-logos'));
+    }
+
+    public function test_failed_organisation_update_keeps_old_logo_and_cleans_up_new_upload(): void
+    {
+        Storage::fake('public');
+        $owner = User::factory()->create();
+        $organisation = Organisation::factory()->create();
+        $organisation->forceFill(['created_by' => $owner->id, 'logo_path' => 'organisation-logos/old.png'])->save();
+        Storage::disk('public')->put($organisation->logo_path, 'old logo');
+        $this->mock(OrganisationService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('update')->once()->andThrow(new \RuntimeException('Update failed'));
+        });
+        $this->withoutExceptionHandling();
+
+        try {
+            $this->actingAs($owner)->patch('/dashboard/organisations/'.$organisation->id, [
+                'name' => 'Changed', 'town_city' => 'York', 'post_code' => 'YO1', 'logo' => $this->logo(),
+            ]);
+            $this->fail('The failed update was not reported.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Update failed', $exception->getMessage());
+        }
+
+        $this->assertSame('organisation-logos/old.png', $organisation->fresh()->logo_path);
+        $this->assertSame(['organisation-logos/old.png'], Storage::disk('public')->allFiles('organisation-logos'));
+    }
+
+    private function logo(int $width = 64, int $height = 64): UploadedFile
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        $pixels = str_repeat("\0".str_repeat("\xff\0\0", $width), $height);
+        $png = "\x89PNG\r\n\x1a\n"
+            .$chunk('IHDR', pack('NNCCCCC', $width, $height, 8, 2, 0, 0, 0))
+            .$chunk('IDAT', gzcompress($pixels))
+            .$chunk('IEND', '');
+
+        return UploadedFile::fake()->createWithContent('logo.png', $png);
+    }
 
     public function test_dashboard_and_management_require_authentication_and_support_both_roles(): void
     {
@@ -72,6 +164,94 @@ class DashboardTest extends TestCase
         $this->assertSame(hash('sha256', $code), Association::firstOrFail()->code_hash);
         $this->get($url)->assertSee($code);
         $this->get($url)->assertDontSee($code);
+    }
+
+    public function test_organisation_page_shows_its_connected_channels(): void
+    {
+        config(['app.timezone' => 'Europe/London']);
+        $owner = User::factory()->create();
+        $organisation = Organisation::factory()->create()->forceFill(['created_by' => $owner->id]);
+        $organisation->save();
+        $url = '/dashboard/organisations/'.$organisation->id;
+
+        $this->actingAs($owner)->get($url)->assertSee('No connected channels yet.');
+        $organisation->channels()->create([
+            'platform' => 'telegram', 'external_id' => '-100123456789',
+            'verified_at' => '2026-07-12 10:30:00',
+        ]);
+        $organisation->channels()->create([
+            'platform' => 'discord', 'external_id' => '987654321',
+            'is_active' => false,
+        ]);
+        $organisation->channels()->create([
+            'platform' => 'other', 'external_id' => '<other-id>',
+        ]);
+        Organisation::factory()->create()->channels()->create([
+            'platform' => 'telegram', 'external_id' => 'another-organisations-channel',
+        ]);
+
+        $response = $this->get($url)->assertOk()
+            ->assertDontSee('No connected channels yet.')
+            ->assertSee('channel-icon-telegram', false)
+            ->assertSee('Telegram')
+            ->assertSee('-100123456789')
+            ->assertSee('Sun, 12 Jul 2026 11:30 BST')
+            ->assertSee('channel-icon-discord', false)
+            ->assertSee('Discord')
+            ->assertSee('987654321')
+            ->assertSee('(inactive)')
+            ->assertSee('Date unavailable')
+            ->assertSee('channel-icon-other', false)
+            ->assertSee('&lt;other-id&gt;', false)
+            ->assertDontSee('another-organisations-channel');
+        $this->assertSame(3, substr_count($response->getContent(), 'width="24" height="24"'));
+        $this->actingAs(User::factory()->create())->get($url)->assertNotFound();
+    }
+
+    public function test_redeemed_and_unlinked_channels_are_reflected_on_the_organisation_page(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 27)->setTime(12, 0));
+        $owner = User::factory()->create();
+        $organisation = Organisation::factory()->create()->forceFill(['created_by' => $owner->id]);
+        $organisation->save();
+        $service = app(AssociationService::class);
+        $association = $service->createAssociation([], $organisation, $owner);
+        $channel = $service->redeemAssociation($association['code'], 'telegram', '-100123');
+        $url = '/dashboard/organisations/'.$organisation->id;
+
+        $this->actingAs($owner)->get($url)->assertOk()
+            ->assertSee('Telegram')->assertSee('-100123')
+            ->assertSee(now()->format('D, j M Y H:i T'))
+            ->assertSee(route('dashboard.organisations.channels.unlink', [$organisation, $channel->id]))
+            ->assertSee('Unlink');
+        $this->delete($url.'/channels/'.$channel->id)->assertRedirect($url)->assertSessionHas('status', 'Channel unlinked.');
+        $this->assertDatabaseMissing('organisation_channels', ['id' => $channel->id]);
+        $this->get($url)->assertSee('No connected channels yet.')->assertDontSee('-100123');
+    }
+
+    public function test_only_owner_can_unlink_a_channel_belonging_to_their_organisation(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $organisation = Organisation::factory()->create()->forceFill(['created_by' => $owner->id]);
+        $organisation->save();
+        $organisation->users()->attach($member);
+        $channel = $organisation->channels()->create(['platform' => 'telegram', 'external_id' => 'owned-channel']);
+        $otherChannel = Organisation::factory()->create()->channels()->create([
+            'platform' => 'discord', 'external_id' => 'other-channel',
+        ]);
+        $url = '/dashboard/organisations/'.$organisation->id.'/channels/';
+
+        $this->delete($url.$channel->id)->assertRedirect('/login');
+        $this->actingAs($member)->delete($url.$channel->id)->assertNotFound();
+        $this->actingAs($owner)->delete($url.$otherChannel->id)->assertNotFound();
+        $this->delete($url.'999999')->assertNotFound();
+        $this->assertDatabaseHas('organisation_channels', ['id' => $channel->id]);
+        $this->assertDatabaseHas('organisation_channels', ['id' => $otherChannel->id]);
+        $this->delete($url.$channel->id)->assertRedirect();
+        $this->delete($url.$channel->id)->assertNotFound();
+        $this->assertDatabaseMissing('organisation_channels', ['id' => $channel->id]);
+        $this->assertDatabaseHas('organisation_channels', ['id' => $otherChannel->id]);
     }
 
     public function test_only_creator_can_remove_an_organisation_and_its_events(): void

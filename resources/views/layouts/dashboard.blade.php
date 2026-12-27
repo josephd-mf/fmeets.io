@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') - Furmeets.io</title>
-    <link rel="stylesheet" href="{{ asset('site.css') }}">
+    <link rel="stylesheet" href="{{ asset('site.css') }}?v={{ filemtime(public_path('site.css')) }}">
 </head>
 <body>
     <header class="site-header site-header-signed-in">

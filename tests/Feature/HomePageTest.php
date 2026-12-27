@@ -68,9 +68,27 @@ class HomePageTest extends TestCase
             ->assertOk()->assertJsonCount(1)
             ->assertJsonPath('0.name', 'Fur Friends')
             ->assertJsonPath('0.town_city', 'Birmingham')
+            ->assertJsonPath('0.logo_url', asset('logo.png'))
+            ->assertJsonMissingPath('0.logo_path')
             ->assertJsonMissingPath('0.admin_email')
             ->assertJsonMissingPath('0.address_1');
         $this->getJson(route('organisations.search', ['q' => 'F']))->assertUnprocessable();
+    }
+
+    public function test_organisation_logo_is_available_in_search_and_map_events(): void
+    {
+        $organisation = Organisation::factory()->create(['name' => 'Logo group']);
+        $organisation->forceFill(['logo_path' => 'organisation-logos/example.png'])->save();
+        Event::factory()->create([
+            'organisation_id' => $organisation->id,
+            'event_start' => now()->addHour(),
+            'event_end' => now()->addHours(2),
+        ]);
+        $url = Organisation::logoUrl($organisation->logo_path);
+        $this->getJson(route('organisations.search', ['q' => 'Logo group']))
+            ->assertOk()->assertJsonPath('0.logo_url', $url)->assertJsonMissingPath('0.logo_path');
+        $this->get('/')->assertOk()->assertSee($url)
+            ->assertViewHas('events', fn ($events) => $events->contains(fn ($event) => $event['logoUrl'] === $url));
     }
 
     public function test_failed_login_reopens_modal_without_retaining_password(): void

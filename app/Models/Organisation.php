@@ -9,6 +9,11 @@ class Organisation extends Model
 {
     use HasFactory;
 
+    public static function logoUrl(?string $path): string
+    {
+        return $path ? asset('storage/'.$path) : asset('logo.png');
+    }
+
      protected $fillable = [
         'name',
         'description',

@@ -1,6 +1,7 @@
 (() => {
     const config = window.furmeetsPage;
     const input = document.getElementById('organisation-search');
+    const selectedLogo = document.getElementById('selected-organisation-logo');
     const results = document.getElementById('organisation-results');
     const searchStatus = document.getElementById('search-status');
     const clearFilter = document.getElementById('clear-filter');
@@ -8,6 +9,7 @@
     const eventRows = [...document.querySelectorAll('#event-list li')];
     const mapStatus = document.getElementById('map-status');
     const markers = [];
+    const logoIcons = new Map();
     let selectedOrganisation = null;
     let activeOption = -1;
     let searchTimer;
@@ -24,13 +26,45 @@
         activeOption = -1;
     }
 
+    function visibleEventsFor(item) {
+        return item.events.filter((event) => selectedOrganisation === null || String(event.organisationId) === selectedOrganisation);
+    }
+
+    function updateMarkerIcon(item) {
+        const visibleEvents = visibleEventsFor(item);
+        const logos = [...new Set(visibleEvents.map((event) => event.logoUrl))];
+        if (logos.length !== 1 || logos[0] === config.logoUrl) {
+            item.marker.setIcon(null);
+            return;
+        }
+
+        const url = logos[0];
+        if (!logoIcons.has(url)) {
+            logoIcons.set(url, null);
+            const image = new Image();
+            image.onload = () => {
+                const scale = 40 / Math.max(image.naturalWidth, image.naturalHeight);
+                logoIcons.set(url, {
+                    url,
+                    scaledSize: new google.maps.Size(image.naturalWidth * scale, image.naturalHeight * scale),
+                });
+                markers.forEach(updateMarkerIcon);
+            };
+            image.onerror = () => console.warn('An organisation logo could not be loaded for the map.');
+            image.src = url;
+        }
+        item.marker.setIcon(logoIcons.get(url));
+    }
+
     function updateMap() {
         if (!map) return;
         const bounds = new google.maps.LatLngBounds();
         let visible = 0;
         markers.forEach((item) => {
-            const show = item.events.some((event) => selectedOrganisation === null || String(event.organisationId) === selectedOrganisation);
+            const visibleEvents = visibleEventsFor(item);
+            const show = visibleEvents.length > 0;
             item.marker.setVisible(show);
+            updateMarkerIcon(item);
             if (show) {
                 bounds.extend(item.marker.getPosition());
                 visible++;
@@ -59,6 +93,9 @@
     function selectOrganisation(organisation) {
         selectedOrganisation = String(organisation.id);
         input.value = organisation.name;
+        selectedLogo.src = organisation.logo_url;
+        selectedLogo.hidden = false;
+        input.classList.add('has-logo');
         searchStatus.textContent = `Showing events for ${organisation.name}.`;
         hideResults();
         filterEvents();
@@ -76,7 +113,7 @@
             button.setAttribute('role', 'option');
             button.setAttribute('aria-selected', 'false');
             const image = document.createElement('img');
-            image.src = config.logoUrl;
+            image.src = organisation.logo_url;
             image.alt = '';
             const text = document.createElement('span');
             text.textContent = organisation.name;
@@ -98,6 +135,8 @@
         if (searchRequest) searchRequest.abort();
         const sequence = ++searchSequence;
         selectedOrganisation = null;
+        selectedLogo.hidden = true;
+        input.classList.remove('has-logo');
         filterEvents();
         hideResults();
         const query = input.value.trim();
@@ -145,6 +184,8 @@
     });
     clearFilter.addEventListener('click', () => {
         selectedOrganisation = null;
+        selectedLogo.hidden = true;
+        input.classList.remove('has-logo');
         input.value = '';
         searchStatus.textContent = '';
         filterEvents();
@@ -198,13 +239,17 @@
                     const content = document.createElement('div');
                     events.filter((event) => selectedOrganisation === null || String(event.organisationId) === selectedOrganisation)
                         .forEach((event) => {
+                            const image = document.createElement('img');
+                            image.src = event.logoUrl;
+                            image.alt = '';
+                            image.className = 'map-event-logo';
                             const heading = document.createElement('strong');
                             heading.textContent = event.organisation;
                             const description = document.createElement('p');
                             description.textContent = event.description;
                             const time = document.createElement('p');
                             time.textContent = `${event.start} - ${event.end} (${config.timezone})`;
-                            content.append(heading, description, time);
+                            content.append(image, heading, description, time);
                         });
                     infoWindow.setContent(content);
                     infoWindow.open({ map, anchor: marker });

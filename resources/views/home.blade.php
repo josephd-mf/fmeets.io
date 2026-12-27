@@ -27,9 +27,12 @@
     <main>
         <section class="search-section" aria-label="Search by organisation">
             <label class="sr-only" for="organisation-search">Search for organisation</label>
-            <input id="organisation-search" type="search" placeholder="Search for organisation" maxlength="100"
-                role="combobox" aria-autocomplete="list" aria-expanded="false"
-                aria-controls="organisation-results" autocomplete="off">
+            <div class="search-input-wrap">
+                <img id="selected-organisation-logo" alt="" hidden>
+                <input id="organisation-search" type="search" placeholder="Search for organisation" maxlength="100"
+                    role="combobox" aria-autocomplete="list" aria-expanded="false"
+                    aria-controls="organisation-results" autocomplete="off">
+            </div>
             <ul id="organisation-results" class="search-results" role="listbox" aria-label="Organisations" hidden></ul>
             <p id="search-status" class="search-status" role="status" aria-live="polite"></p>
         </section>
@@ -49,6 +52,7 @@
             <ul class="event-list" id="event-list">
                 @foreach ($events as $event)
                     <li data-organisation-id="{{ $event['organisationId'] }}">
+                        <img class="event-logo" src="{{ $event['logoUrl'] }}" alt="">
                         <strong>{{ $event['organisation'] }}</strong>
                         <p>{{ $event['description'] }}</p>
                         <p>{{ $event['start'] }} &ndash; {{ $event['end'] }} ({{ $timezone }})</p>

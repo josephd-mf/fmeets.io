@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Organisation;
 use App\Models\OrganisationChannel;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 
 class OrganisationService
@@ -77,8 +79,16 @@ class OrganisationService
     * @throws \Throwable
     */
    public function delete(int $id): void {
-       $organisation = Organisation::findOrFail($id);
-       $organisation->delete();
+       $organisation = DB::transaction(function () use ($id): Organisation {
+           $organisation = Organisation::whereKey($id)->lockForUpdate()->firstOrFail();
+           if (! $organisation->delete()) {
+               throw new \RuntimeException('Organisation could not be deleted.');
+           }
+           return $organisation;
+       });
+       if ($organisation->logo_path && ! Storage::disk('public')->delete($organisation->logo_path)) {
+           throw new \RuntimeException('Organisation deleted, but its logo could not be removed from storage.');
+       }
    }
    
     

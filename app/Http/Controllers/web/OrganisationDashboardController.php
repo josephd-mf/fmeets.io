@@ -12,6 +12,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class OrganisationDashboardController extends Controller
@@ -24,13 +26,20 @@ class OrganisationDashboardController extends Controller
     public function store(Request $request, OrganisationService $service): RedirectResponse
     {
         $data = $this->validateOrganisation($request);
-        $organisation = DB::transaction(function () use ($data, $request, $service): Organisation {
-            $organisation = $service->create($data);
-            $organisation->forceFill(['created_by' => $request->user()->id])->save();
-            $organisation->users()->attach($request->user()->id);
+        unset($data['logo']);
+        $logoPath = $this->storeLogo($request);
+        try {
+            $organisation = DB::transaction(function () use ($data, $request, $service, $logoPath): Organisation {
+                $organisation = $service->create($data);
+                $organisation->forceFill(['created_by' => $request->user()->id, 'logo_path' => $logoPath])->save();
+                $organisation->users()->attach($request->user()->id);
 
-            return $organisation;
-        });
+                return $organisation;
+            });
+        } catch (\Throwable $exception) {
+            $this->discardLogo($logoPath);
+            throw $exception;
+        }
 
         return redirect()->route('dashboard.organisations.show', $organisation)->with('status', 'Organisation created.');
     }
@@ -41,6 +50,7 @@ class OrganisationDashboardController extends Controller
 
         return view('dashboard.organisation', [
             'organisation' => $organisation,
+            'channels' => $organisation->channels()->orderByDesc('created_at')->get(),
             'events' => Event::where('organisation_id', $organisation->id)->orderBy('event_start')->get(),
             'timezone' => config('app.timezone'),
         ]);
@@ -56,9 +66,33 @@ class OrganisationDashboardController extends Controller
     public function update(Request $request, Organisation $organisation, OrganisationService $service): RedirectResponse
     {
         $this->ensureOwner($request, $organisation);
-        $service->update($organisation->id, $this->validateOrganisation($request));
+        $data = $this->validateOrganisation($request);
+        unset($data['logo']);
+        $logoPath = $this->storeLogo($request);
+        try {
+            $previousLogo = DB::transaction(function () use ($organisation, $request, $service, $data, $logoPath): ?string {
+                $locked = Organisation::whereKey($organisation->id)->lockForUpdate()->firstOrFail();
+                $this->ensureOwner($request, $locked);
+                $service->update($locked->id, $data);
+                if ($logoPath === null) {
+                    return null;
+                }
 
-        return redirect()->route('dashboard.organisations.show', $organisation)->with('status', 'Organisation updated.');
+                $previousLogo = $locked->logo_path;
+                $locked->forceFill(['logo_path' => $logoPath])->save();
+
+                return $previousLogo;
+            });
+        } catch (\Throwable $exception) {
+            $this->discardLogo($logoPath);
+            throw $exception;
+        }
+
+        $status = $this->discardLogo($previousLogo)
+            ? 'Organisation updated.'
+            : 'Organisation updated, but the previous logo could not be removed. Contact an administrator.';
+
+        return redirect()->route('dashboard.organisations.show', $organisation)->with('status', $status);
     }
 
     public function confirmRemoval(Request $request, Organisation $organisation): View
@@ -85,6 +119,15 @@ class OrganisationDashboardController extends Controller
             'code' => $association['code'],
             'expires_at' => $association['expires_at']->format('D, j M Y H:i T'),
         ]);
+    }
+
+    public function unlinkChannel(Request $request, Organisation $organisation, int $channel): RedirectResponse
+    {
+        $this->ensureOwner($request, $organisation);
+        $deleted = $organisation->channels()->whereKey($channel)->delete();
+        abort_unless($deleted === 1, 404);
+
+        return redirect()->route('dashboard.organisations.show', $organisation)->with('status', 'Channel unlinked.');
     }
 
     public function event(Request $request, Organisation $organisation, EventService $service): RedirectResponse
@@ -119,6 +162,33 @@ class OrganisationDashboardController extends Controller
             'town_city' => ['required', 'string', 'max:255'],
             'post_code' => ['required', 'string', 'max:255'],
             'admin_email' => ['nullable', 'email', 'max:255'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096',
+                Rule::dimensions()->minWidth(32)->minHeight(32)->maxWidth(2048)->maxHeight(2048)],
         ]);
+    }
+
+    private function storeLogo(Request $request): ?string
+    {
+        if (! $request->hasFile('logo')) {
+            return null;
+        }
+
+        $path = $request->file('logo')->store('organisation-logos', 'public');
+        if ($path === false) {
+            throw new \RuntimeException('The organisation logo could not be stored.');
+        }
+
+        return $path;
+    }
+
+    private function discardLogo(?string $path): bool
+    {
+        if ($path === null || Storage::disk('public')->delete($path)) {
+            return true;
+        }
+
+        report(new \RuntimeException('An organisation logo could not be removed from storage.'));
+
+        return false;
     }
 }
