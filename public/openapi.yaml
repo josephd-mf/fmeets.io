@@ -545,6 +545,34 @@ paths:
                     const: false
         '422':
           $ref: '#/components/responses/ValidationError'
+  /organisation-channels/unlink:
+    post:
+      tags: [Organisation Channels]
+      summary: Unlink an external channel from its organisation
+      description: |
+        Removes the channel link identified by an exact, case-sensitive external ID,
+        including inactive links. Existing events and association codes are preserved.
+        Requires an admin credential; the external ID does not authenticate the caller.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_id]
+              properties:
+                external_id: { type: string, minLength: 1, maxLength: 100 }
+            example:
+              external_id: channel-123
+      responses:
+        '204':
+          description: Channel unlinked
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Multiple channels have the same external ID
+        '422':
+          $ref: '#/components/responses/ValidationError'
 components:
   securitySchemes:
     oauth:

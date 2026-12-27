@@ -116,4 +116,26 @@ class AssociationService
             ]);
         }
     }
+
+    public function unlinkAssociation(string $externalId): bool
+    {
+        return DB::transaction(function () use ($externalId): bool {
+            $channels = OrganisationChannel::where('external_id', $externalId)
+                ->lockForUpdate()
+                ->get()
+                ->filter(fn (OrganisationChannel $channel): bool => $channel->external_id === $externalId);
+
+            abort_if($channels->count() > 1, 409, 'The external ID is linked to multiple channels.');
+            $channel = $channels->first();
+            if ($channel === null) {
+                return false;
+            }
+
+            if (! $channel->delete()) {
+                throw new \RuntimeException('The channel could not be unlinked.');
+            }
+
+            return true;
+        });
+    }
 }

@@ -14,4 +14,5 @@ Route::prefix('v1')->middleware(['auth:api', EnsureAdmin::class])->group(functio
     Route::apiResource('events', EventController::class);
     Route::apiResource('users', UserController::class);
     Route::post('organisation-channels/redeem', [OrganisationChannelController::class, 'redeemAssociation']);
+    Route::post('organisation-channels/unlink', [OrganisationChannelController::class, 'unlinkAssociation']);
 });

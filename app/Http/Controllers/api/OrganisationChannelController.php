@@ -30,4 +30,15 @@ class OrganisationChannelController extends Controller
         return response()->json($association);
     }
 
+    public function unlinkAssociation(Request $request)
+    {
+        $data = $request->validate([
+            'external_id' => ['required', 'string', 'max:100'],
+        ]);
+
+        abort_unless($this->associationService->unlinkAssociation($data['external_id']), 404, 'The channel was not found.');
+
+        return response()->noContent();
+    }
+
 }

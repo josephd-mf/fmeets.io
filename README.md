@@ -41,6 +41,58 @@ Configure `APP_URL` and a working mail transport before using the password reset
 flow. The default `log` mailer writes reset links to application logs instead of
 sending email; do not use it for production password resets.
 
+### Registration and provider sign-in
+
+Run `php artisan migrate` after installing the Composer dependencies. New users
+can register with email and password or sign in with Google, Discord, or
+Telegram. New accounts always have the `User` role. Email/password registration
+requires an email verification link before the account is created. If a
+provider does not supply a verified email (Telegram does not supply email),
+the user must enter an address and verify it. Verification links expire after
+one hour; configure `APP_URL` and an email transport before enabling signups.
+Provider-only accounts can set a password through the password reset flow.
+
+Existing accounts are never linked automatically by email. Sign in first and
+use **Connected accounts** to link a provider. The provider can then sign in
+to that same account without changing its role.
+
+Configure each provider's client ID, secret and exact callback URI using the
+variables in `.env.example`. Register `/auth/google/callback`,
+`/auth/discord/callback`, and `/auth/telegram/callback` on their respective
+provider consoles using the site's full HTTPS origin and any path prefix.
+Google requires an OAuth web client and consent screen; Discord requires a
+developer application; Telegram requires a bot and allowed callback URL set
+in BotFather's Login Widget settings. Keep Telegram's signing algorithm RS256
+or ES256. Use HTTPS and secure session cookies in production. Provider buttons
+report a configuration error until their credentials are set.
+
+### User dashboard
+
+Run `php artisan migrate` to add organisation ownership and pending email
+changes. Both User and Admin accounts can access the dashboard. Users may
+manage their name, request a verified email change, change their password,
+and create organisations. A change of email requires a signed link sent to
+the new address, opened while signed in to the requesting account; the old
+address remains active until verification. Provider-only users can sign out
+and use password reset to set a password.
+
+Only an organisation's creator can manage it, regardless of membership or
+site role. Existing organisations are not automatically assigned an owner;
+a trusted administrator must set `organisations.created_by` to the intended
+user ID after verifying ownership. Creators can edit organisation details,
+create events, and generate one-time association codes. Codes expire in 30
+minutes and redemption still requires an admin API credential.
+Creators can remove an organisation after a confirmation warning. This
+permanently deletes its events, memberships, linked channels, and association
+codes. Organisation deletion through the API also deletes its events.
+
+The organisation page supplies an iframe showing its ongoing and upcoming
+events publicly. It exposes the organisation name and event descriptions and
+times, but not contact details. Event times use the application's configured
+timezone. The host server's frame and Content Security Policy settings must
+allow embedding on the intended external sites, and `APP_URL` must be the
+public website URL.
+
 ### OAuth and API keys
 
 Install dependencies with PHP's OpenSSL and sodium extensions enabled, then run
@@ -51,7 +103,7 @@ and trusted proxies as appropriate before deploying. CLI and web PHP must both
 have the required extensions enabled.
 
 Create the initial admin through a trusted server-side process by assigning
-`users.role` to `Admin`; there is no public registration. Both `User` and
+`users.role` to `Admin`; public registration cannot grant this role. Both `User` and
 `Admin` accounts can sign in at `/login` and sign out from the home page.
 Only admins can authorize OAuth clients or access the API. Register authorization-code clients
 on the server with `php artisan passport:client`; use `--public` for public
@@ -77,6 +129,13 @@ the ID alongside the code. External IDs are globally unique across channels;
 attempting to link an existing ID returns a validation error. Resolve any
 duplicate external IDs before running the uniqueness migration.
 This endpoint requires an admin credential but does not verify platform identity.
+
+`POST /api/v1/organisation-channels/unlink` accepts an `external_id` and
+removes the corresponding channel link, including inactive links. It returns
+`204` on success or `404` if no exact, case-sensitive match exists. Existing
+events and association codes are not deleted; a used code cannot be reused.
+This endpoint also requires an admin credential, which grants access to all
+channels; the external ID alone does not authenticate the caller.
 
 Event creation requires a `source`. For any source other than `web`, it also
 requires an `external_id` matching a channel registered for that platform.

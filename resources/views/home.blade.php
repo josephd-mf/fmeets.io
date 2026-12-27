@@ -7,11 +7,13 @@
     <link rel="stylesheet" href="{{ asset('site.css') }}">
 </head>
 <body>
-    <header class="site-header">
+    <header class="site-header @auth site-header-signed-in @endauth">
         <a class="brand" href="{{ route('home') }}"><img src="{{ asset('logo.png') }}" alt="Furmeets.io"></a>
         <div class="account">
             @auth
                 <span>Signed in as {{ auth()->user()->name }} ({{ auth()->user()->role }})</span>
+                <a class="account-link" href="{{ route('dashboard') }}">Dashboard</a>
+                <a class="account-link" href="{{ route('connections') }}">Connected accounts</a>
                 <form method="post" action="{{ route('logout') }}">
                     @csrf
                     <button class="header-button" type="submit">Sign out</button>
@@ -64,6 +66,7 @@
                 <button type="button" id="close-login" class="close-button" aria-label="Close sign in">&times;</button>
             </div>
             <p>Sign in to your account.</p>
+            @include('auth.providers')
             @if ($errors->any())
                 <p class="error" role="alert">{{ $errors->first() }}</p>
             @endif
@@ -76,6 +79,7 @@
                 <button type="submit" class="primary-button">Sign in</button>
             </form>
             <p><a href="{{ route('password.request') }}">Forgot your password?</a></p>
+            <p>New here? <a href="{{ route('register') }}">Create an account</a></p>
         </dialog>
     @endguest
 
