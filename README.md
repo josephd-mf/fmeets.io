@@ -1,5 +1,16 @@
 # Furmeets.io
 
+## Database deployment
+
+The events organisation relationship migration handles both fresh databases and
+databases left partially migrated by MySQL. If it reports missing organisation
+IDs or references, back up the database and resolve the affected events before
+retrying. Do not use `migrate:fresh` on a database containing data you need.
+
+The `2026_12_15_140000_add_events_organisation_foreign_key` migration cannot be
+rolled back automatically: the relationship may have existed before that
+migration ran. Restore a backup or plan a manual rollback instead.
+
 ## User roles
 
 Roles are stored on `users.role`, defaulting to `User`. Assign `Admin` manually
