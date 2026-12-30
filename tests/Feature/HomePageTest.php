@@ -56,7 +56,24 @@ class HomePageTest extends TestCase
             ->assertSeeText(now()->addDay()->format('D, j M Y H:i'))
             ->assertSeeText('Fur Friends')->assertSeeText('1 Example Road')
             ->assertDontSee('Past meet')->assertDontSee('Later meet')->assertDontSee('private@example.com')
-            ->assertSee('login-dialog');
+            ->assertSee('login-dialog')
+            ->assertSeeText('What is Furmeets.io?')
+            ->assertSeeText('helps the furry community find and share meetups and events')
+            ->assertSee(route('privacy'))->assertSee(route('terms'))
+            ->assertSeeText('Privacy policy')->assertSeeText('Terms of service');
+    }
+
+    public function test_privacy_and_terms_pages_are_available_and_link_back_to_the_homepage(): void
+    {
+        $this->get(route('privacy'))->assertOk()
+            ->assertSeeText('Privacy policy')
+            ->assertSeeText('Google Maps services')
+            ->assertSee(route('home'));
+
+        $this->get(route('terms'))->assertOk()
+            ->assertSeeText('Terms of service')
+            ->assertSeeText('Your content')
+            ->assertSee(route('home'));
     }
 
     public function test_organisation_search_returns_only_public_fields_and_validates_input(): void

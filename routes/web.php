@@ -15,6 +15,8 @@ use App\Http\Middleware\EnsureAdmin;
 
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::view('/privacy', 'legal.privacy')->name('privacy');
+Route::view('/terms', 'legal.terms')->name('terms');
 Route::get('/organisations/search', [HomeController::class, 'organisations'])->middleware('throttle:60,1')->name('organisations.search');
 Route::get('/embed/organisations/{organisation}', [EmbedController::class, 'show'])->name('embed.organisations.show');
 
@@ -52,14 +54,14 @@ Route::middleware('guest')->group(function () {
     Route::get('/register/verify/{registration}', [RegistrationController::class, 'verify'])
         ->middleware(['signed', 'throttle:10,1'])->name('registration.verify');
     Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])
-        ->whereIn('provider', ['google', 'discord', 'telegram'])->name('social.redirect');
+        ->whereIn('provider', ['google'])->name('social.redirect');
     Route::get('/forgot-password', [PasswordResetController::class, 'request'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'email'])->middleware('throttle:5,1')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordResetController::class, 'reset'])->name('password.reset');
     Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:5,1')->name('password.update');
 });
 Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])
-    ->whereIn('provider', ['google', 'discord', 'telegram'])->name('social.callback');
+    ->whereIn('provider', ['google'])->name('social.callback');
 Route::get('/account/connections', [SocialAuthController::class, 'connections'])->middleware('auth')->name('connections');
 Route::post('/account/connections/{provider}', [SocialAuthController::class, 'connect'])
-    ->whereIn('provider', ['google', 'discord', 'telegram'])->middleware(['auth', 'throttle:10,1'])->name('social.connect');
+    ->whereIn('provider', ['google'])->middleware(['auth', 'throttle:10,1'])->name('social.connect');

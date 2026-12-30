@@ -61,7 +61,15 @@
                 @endforeach
             </ul>
         </section>
+
+        <section class="about-section" aria-labelledby="about-heading">
+            <h2 id="about-heading">What is Furmeets.io?</h2>
+            <p>Furmeets.io helps the furry community find and share meetups and events. Browse upcoming events, see where they are happening, and search for organisations hosting them.</p>
+            <p>Organisers can create an account to manage their organisation and publish event details. Event listings and organisation information are publicly visible so people can discover local meetups.</p>
+        </section>
     </main>
+
+    @include('partials.footer')
 
     @guest
         <dialog id="login-dialog" aria-labelledby="login-title">

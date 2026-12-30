@@ -37,8 +37,10 @@ sending email; do not use it for production password resets.
 ### Registration and provider sign-in
 
 Run `php artisan migrate` after installing the Composer dependencies. New users
-can register with email and password or sign in with Google, Discord, or
-Telegram. New accounts always have the `User` role. Email/password registration
+can register with email and password or sign in with Google. Discord and
+Telegram sign-in and account linking are temporarily disabled; their provider
+implementations are retained for future re-enablement. New accounts always
+have the `User` role. Email/password registration
 requires an email verification link before the account is created. If a
 provider does not supply a verified email (Telegram does not supply email),
 the user must enter an address and verify it. Verification links expire after
@@ -49,15 +51,12 @@ Existing accounts are never linked automatically by email. Sign in first and
 use **Connected accounts** to link a provider. The provider can then sign in
 to that same account without changing its role.
 
-Configure each provider's client ID, secret and exact callback URI using the
-variables in `.env.example`. Register `/auth/google/callback`,
-`/auth/discord/callback`, and `/auth/telegram/callback` on their respective
-provider consoles using the site's full HTTPS origin and any path prefix.
-Google requires an OAuth web client and consent screen; Discord requires a
-developer application; Telegram requires a bot and allowed callback URL set
-in BotFather's Login Widget settings. Keep Telegram's signing algorithm RS256
-or ES256. Use HTTPS and secure session cookies in production. Provider buttons
-report a configuration error until their credentials are set.
+Configure Google's client ID, secret and exact callback URI using the
+variables in `.env.example`. Register `/auth/google/callback` on the provider
+console using the site's full HTTPS origin and any path prefix. Google requires
+an OAuth web client and consent screen. Use HTTPS and secure session cookies in
+production. The Discord and Telegram sign-in and account-linking routes are
+currently unavailable.
 
 ### User dashboard
 

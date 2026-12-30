@@ -13,7 +13,7 @@
         @if (session('status')) <p role="status">{{ session('status') }}</p> @endif
         @if ($errors->any()) <p class="error" role="alert">{{ $errors->first() }}</p> @endif
         <div class="provider-list">
-            @foreach (['telegram' => 'Telegram', 'discord' => 'Discord', 'google' => 'Google'] as $provider => $label)
+            @foreach (['google' => 'Google'] as $provider => $label)
                 @if (in_array($provider, $connected, true))
                     <p>{{ $label }} connected</p>
                 @else

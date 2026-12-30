@@ -7,7 +7,6 @@ use App\Models\SocialIdentity;
 use App\Models\User;
 use App\Notifications\VerifyRegistration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
@@ -61,23 +60,24 @@ class RegistrationTest extends TestCase
         $this->assertDatabaseCount('users', 1);
     }
 
-    public function test_provider_without_verified_email_must_verify_one_before_account_creation(): void
+    public function test_discord_and_telegram_sign_in_and_account_linking_are_disabled(): void
     {
-        Notification::fake();
-        $this->mockProfile('oidc_telegram', (new SocialUser)->setRaw([])->map([
-            'id' => '12345', 'name' => 'Telegram member', 'email' => null,
-        ]));
-        $this->withSession(['social.flow' => ['provider' => 'telegram', 'user_id' => null]])
-            ->get('/auth/telegram/callback')->assertRedirect(route('registration.social-email'));
-        $this->assertGuest();
-        $this->post('/register/email', ['name' => 'Telegram member', 'email' => 'telegram@example.com'])
-            ->assertRedirect('/login');
-        $this->assertDatabaseCount('users', 0);
-        $pending = PendingRegistration::firstOrFail();
-        $this->get(URL::temporarySignedRoute('registration.verify', $pending->expires_at, ['registration' => $pending->id]))
-            ->assertRedirect('/');
-        $this->assertDatabaseHas('social_identities', ['provider' => 'telegram', 'provider_id' => '12345']);
-        $this->assertSame('User', auth()->user()->role);
+        $this->get('/login')
+            ->assertSee('Continue with Google')
+            ->assertDontSee('Continue with Discord')
+            ->assertDontSee('Continue with Telegram');
+        $this->get('/auth/discord/redirect')->assertNotFound();
+        $this->get('/auth/discord/callback')->assertNotFound();
+        $this->get('/auth/telegram/redirect')->assertNotFound();
+        $this->get('/auth/telegram/callback')->assertNotFound();
+
+        $this->actingAs(User::factory()->create())
+            ->get('/account/connections')
+            ->assertSee('Connect Google')
+            ->assertDontSee('Connect Discord')
+            ->assertDontSee('Connect Telegram');
+        $this->post('/account/connections/discord')->assertNotFound();
+        $this->post('/account/connections/telegram')->assertNotFound();
     }
 
     public function test_unverified_provider_email_cannot_skip_verification(): void
@@ -147,57 +147,9 @@ class RegistrationTest extends TestCase
         $this->assertSame('Admin', $admin->fresh()->role);
     }
 
-    public function test_discord_verified_email_can_create_an_account(): void
-    {
-        $profile = (new SocialUser)->setRaw(['verified' => true])->map([
-            'id' => 'discord-1', 'email' => 'discord@example.com', 'name' => 'Discord member',
-        ]);
-        $driver = Mockery::mock();
-        $driver->shouldReceive('enablePKCE')->once()->andReturnSelf();
-        $driver->shouldReceive('user')->once()->andReturn($profile);
-        Socialite::shouldReceive('driver')->with('discord')->once()->andReturn($driver);
-        $this->withSession(['social.flow' => ['provider' => 'discord', 'user_id' => null]])
-            ->get('/auth/discord/callback?iss=https%3A%2F%2Fdiscord.com')->assertRedirect('/');
-        $this->assertDatabaseHas('social_identities', ['provider' => 'discord', 'provider_id' => 'discord-1']);
-        $this->assertSame('User', auth()->user()->role);
-    }
-
-    public function test_real_provider_redirects_include_state_nonce_and_pkce_and_reject_bad_state(): void
-    {
-        $config = ['provider' => 'telegram', 'client_id' => '123', 'client_secret' => 'test-secret', 'redirect' => 'https://example.test/auth/telegram/callback'];
-        config(['oidc.connections.telegram' => $config, 'services.oidc_telegram' => $config]);
-        Cache::put('openidconnect_discovery_'.md5('https://oauth.telegram.org/.well-known/openid-configuration'), [
-            'authorization_endpoint' => 'https://oauth.telegram.org/auth',
-        ], 60);
-        $response = $this->get('/auth/telegram/redirect')->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
-        $this->assertArrayHasKey('state', $query);
-        $this->assertArrayHasKey('nonce', $query);
-        $this->assertSame('S256', $query['code_challenge_method']);
-        $this->get('/auth/telegram/callback?code=example&state=wrong')
-            ->assertRedirect('/login')->assertSessionHasErrors('social');
-        $this->assertGuest();
-    }
-
-    public function test_callback_requires_correct_session_and_discord_issuer(): void
+    public function test_google_callback_requires_correct_session(): void
     {
         $this->get('/auth/google/callback')->assertForbidden();
-        $this->withSession(['social.flow' => ['provider' => 'discord', 'user_id' => null]])
-            ->get('/auth/discord/callback?iss=https%3A%2F%2Fwrong.example')->assertForbidden();
-    }
-
-    public function test_discord_redirect_requests_consent_and_pkce(): void
-    {
-        config(['services.discord' => [
-            'client_id' => '123', 'client_secret' => 'test-secret',
-            'redirect' => 'https://example.test/auth/discord/callback',
-        ]]);
-        $response = $this->get('/auth/discord/redirect')->assertRedirect();
-        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
-        $this->assertSame('S256', $query['code_challenge_method']);
-        $this->assertArrayHasKey('state', $query);
-        $this->assertStringContainsString('identify', $query['scope']);
-        $this->assertNotSame('none', $query['prompt'] ?? null);
     }
 
     private function mockProfile(string $driver, SocialUser $user, int $times = 1): void
